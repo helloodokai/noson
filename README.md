@@ -16,6 +16,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Menu bar player**: play, skip and volume without opening the window.
 - **Favourites**: your Sonos favourites, one click to play.
 - **Open in Spotify or Apple Music**: every song in Heard, Saved, playlists and the mood map has a small icon that opens it in the Spotify or Music app (Apple Music at the song itself), or on the web when the app isn't installed. Pick Spotify, Apple Music or both in Settings.
+- **Where it's from**: the service playing (Spotify, Apple Music, TuneIn, AirPlay and others) shows quietly beside the room names.
 - **Aura**: a soft glow in the song's colours breathes behind the cover, swelling on the beat. Sonos doesn't share the sound itself, so it's an impression made from the song's tempo, energy and the room's volume, not a measurement.
 - **Room sound**: bass, treble and loudness for each room. The speaker keeps them, so they hold in every app.
 - **Saved songs**: keep what you like with its album art and notes; export as CSV or text.

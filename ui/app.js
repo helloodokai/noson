@@ -129,6 +129,21 @@ function render() {
   if (!$("saved").hidden) renderSaved();
 }
 
+// the rooms playing, and quietly after them the service it comes from (with its mark when there is one)
+const MARKS = { "Spotify": "spotify", "Apple Music": "apple" };
+function showWhere(g) {
+  const s = g.track.service || "";
+  const where = $("where");
+  if (where.dataset.shown === `${names(g)}|${s}`) return;
+  where.dataset.shown = `${names(g)}|${s}`;
+  where.replaceChildren(names(g));
+  if (!s) return;
+  const via = el("span", "via");
+  if (MARKS[s]) via.innerHTML = `<svg aria-hidden="true"><use href="#i-${MARKS[s]}"/></svg>`;
+  via.append(s);
+  where.append(via);
+}
+
 function renderNow() {
   const g = current();
   if (!g) return;
@@ -146,7 +161,7 @@ function renderNow() {
     }
   }
   $("art").classList.toggle("paused", !playing(g));
-  $("where").textContent = names(g);
+  showWhere(g);
   $("title").textContent = t.title || "Nothing playing";
   $("artist").textContent = t.artist;
   $("album").textContent = t.album !== t.title ? t.album : "";
@@ -385,7 +400,7 @@ function endDrag() {
 // ---------- regrouping: shown at once, sent after, put back if the speakers say no ----------
 
 const shape = groups => groups.map(g => g.rooms.map(r => r.id).sort().join(" ")).sort().join("|");
-const silence = { title: "", artist: "", album: "", art: "", source: "", position: 0, duration: 0 };
+const silence = { title: "", artist: "", album: "", art: "", source: "", service: "", position: 0, duration: 0 };
 
 // The house with one room moved: into the group led by target, or on its own when target is ""
 function moved(groups, roomId, target) {

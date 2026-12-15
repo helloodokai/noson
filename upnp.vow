@@ -2,7 +2,7 @@
 
 pub struct Room { id: str, name: str, host: str, }
 pub struct Group { coordinator: str, rooms: List[Room], }
-pub struct Track { title: str, artist: str, album: str, art: str, source: str, position: i64, duration: i64, }
+pub struct Track { title: str, artist: str, album: str, art: str, source: str, service: str, position: i64, duration: i64, }
 pub struct Favorite { title: str, art: str, uri: str, meta: str, }
 
 // The speaker services this app talks to.
@@ -325,11 +325,43 @@ fn source_of(uri: str, station: str) -> str
     return station;
 }
 
+// The service a track comes from, by its link: Sonos marks each service's links with its number (sid) or its
+// own scheme. "" when it cannot tell.
+pub fn service_of(uri: str) -> str uses Alloc
+  example service_of("x-sonos-spotify:spotify%3atrack%3a1?sid=9&flags=8224&sn=1") == "Spotify"
+  example service_of("x-sonos-vli:RINCON_1:2,spotify:abc") == "Spotify"
+  example service_of("x-sonos-http:song%3a1.mp4?sid=204&flags=8224") == "Apple Music"
+  example service_of("x-sonosapi-stream:s24940?sid=254&flags=8224") == "TuneIn"
+  example service_of("x-file-cifs://nas/music/a.flac") == "Music library"
+  example service_of("x-sonos-vli:RINCON_1:1,airplay:abc") == "AirPlay"
+  example service_of("x-sonos-htastream:RINCON_1:spdif") == ""
+  example service_of("x-whatever:1?sid=99999") == ""
+{
+    let u = to_lower(uri);
+    if u.starts_with("x-sonos-spotify:") or u.contains(",spotify:") { return "Spotify"; }
+    if u.contains("airplay:") { return "AirPlay"; }
+    if u.starts_with("x-file-cifs:") or u.starts_with("x-smb:") { return "Music library"; }
+    let at = u.find("sid=");
+    if at < 0 { return ""; }
+    var i = at + 4;
+    while i < u.len and u[i] >= 48u8 and u[i] <= 57u8 { i += 1; }
+    let digits = u[at + 4..i];
+    let names = list_of(["9:Spotify", "12:Spotify", "204:Apple Music", "201:Amazon Music", "2:Deezer", "174:TIDAL",
+                         "284:YouTube Music", "160:SoundCloud", "254:TuneIn", "333:TuneIn", "303:Sonos Radio",
+                         "3:Pandora", "31:Qobuz", "212:Plex"]);
+    for n in names {
+        let parts = n.split(":");
+        if parts[0] == digits { return parts[1]; }
+    }
+    return "";
+}
+
 // Joins GetPositionInfo and GetMediaInfo answers into the track shown on screen.
 pub fn parse_track(position: str, media: str, host: str) -> Track
   example parse_track("<TrackDuration>0:03:21</TrackDuration><TrackMetaData>&lt;dc:title&gt;Song&lt;/dc:title&gt;&lt;dc:creator&gt;Band&lt;/dc:creator&gt;&lt;upnp:albumArtURI&gt;/getaa?a=1&amp;amp;b=2&lt;/upnp:albumArtURI&gt;</TrackMetaData><RelTime>0:01:00</RelTime>", "", "10.0.0.2").art == "http://10.0.0.2:1400/getaa?a=1&b=2"
   example parse_track("<TrackMetaData>&lt;r:streamContent&gt;TYPE=SNG|TITLE Hey|ARTIST Who|ALBUM &lt;/r:streamContent&gt;</TrackMetaData>", "<CurrentURI>x-sonosapi-hls:x</CurrentURI><CurrentURIMetaData>&lt;dc:title&gt;6 Music&lt;/dc:title&gt;</CurrentURIMetaData>", "h").album == "6 Music"
   example parse_track("", "<CurrentURI>x-sonos-htastream:R:spdif</CurrentURI>", "h").title == "TV"
+  example parse_track("<TrackURI>x-sonos-spotify:spotify%3atrack%3a1?sid=9&amp;flags=1</TrackURI>", "", "h").service == "Spotify"
 {
     let meta = xml_unescape(tag_text(position, "TrackMetaData"));
     let media_meta = xml_unescape(tag_text(media, "CurrentURIMetaData"));
@@ -352,8 +384,10 @@ pub fn parse_track(position: str, media: str, host: str) -> Track
     if album.len == 0 and source != title { album = source; }
     var art = xml_unescape(tag_text(meta, "upnp:albumArtURI"));
     if art.len == 0 { art = xml_unescape(tag_text(media_meta, "upnp:albumArtURI")); }
+    var service = service_of(xml_unescape(tag_text(position, "TrackURI")));
+    if service.len == 0 { service = service_of(xml_unescape(tag_text(media, "CurrentURI"))); }
     return Track {
-        title: title, artist: artist, album: album, art: absolute_art(art, host), source: source,
+        title: title, artist: artist, album: album, art: absolute_art(art, host), source: source, service: service,
         position: hms_seconds(tag_text(position, "RelTime")), duration: hms_seconds(tag_text(position, "TrackDuration")),
     };
 }
