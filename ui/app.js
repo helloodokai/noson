@@ -302,7 +302,7 @@ function renderSaved() {
     read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
     const drop = el("button", "drop", "Remove");
     drop.onclick = () => act(vow.remove_song(i).then(l => { savedSongs = l; render(); }));
-    row.append(what, where, read, drop);
+    row.append(what, where, serviceLinks(x), read, drop);
     out.push(row);
   });
   $("days").replaceChildren(...out);

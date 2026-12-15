@@ -77,6 +77,38 @@ function findLink(service, s) {
   return service === "spotify" ? `https://open.spotify.com/search/${q}` : `https://music.apple.com/search?term=${q}`;
 }
 
+// Where songs open, from Settings: "spotify", "apple" or "both"
+let musicService = "both";
+function showService() {
+  for (const b of document.querySelectorAll("#music-service button")) b.setAttribute("aria-checked", String(b.dataset.service === musicService));
+}
+vow.music_service().then(s => { musicService = s; showService(); render(); }).catch(() => {});
+for (const b of document.querySelectorAll("#music-service button")) {
+  b.onclick = async () => {
+    musicService = await vow.set_music_service(b.dataset.service).catch(() => musicService);
+    showService();
+    render(); renderPlaylist();
+    if (!$("heard").hidden) loadHeard();
+    if (!$("moodmap").hidden) renderSpot();
+  };
+}
+const SERVICES = [["spotify", "Spotify"], ["apple", "Apple Music"]];
+
+// a song's way out to the chosen service: an icon for each, opening its search for the song
+function serviceLinks(s) {
+  const box = el("span", "services");
+  for (const [service, name] of SERVICES) {
+    if (musicService !== "both" && musicService !== service) continue;
+    const b = el("button", `service ${service}`);
+    b.dataset.tip = `Open in ${name}`;
+    b.setAttribute("aria-label", `Open “${s.title}” in ${name}`);
+    b.innerHTML = `<svg aria-hidden="true"><use href="#i-${service}"/></svg>`;
+    b.onclick = e => { e.stopPropagation(); vow.open_link(findLink(service, s)).catch(() => {}); };
+    box.append(b);
+  }
+  return box;
+}
+
 function renderPlaylist() {
   if ($("playlist").hidden) return;
   const now = playingTrack();
@@ -103,11 +135,7 @@ function renderPlaylist() {
     what.append(el("b", "", s.title), el("span", "", s.artist));
     row.append(withThumb(what, s));
     if (i > 0) markKnown(row, s);
-    for (const [service, name] of [["spotify", "Spotify"], ["apple", "Apple Music"]]) {
-      const b = el("button", "act", name);
-      b.onclick = () => vow.open_link(findLink(service, s)).catch(() => {});
-      row.append(b);
-    }
+    row.append(serviceLinks(s));
     return row;
   });
   if (list.stream) rows.push(el("li", "empty", "Choosing…"));

@@ -191,11 +191,7 @@ function songRow(s, open) {
     b.onclick = () => openNotes(asTrack(s), false);
     row.append(b);
   } else {
-    for (const [service, name] of [["spotify", "Spotify"], ["apple", "Apple Music"]]) {
-      const b = el("button", "act", name);
-      b.onclick = () => vow.open_link(findLink(service, s)).catch(() => {});
-      row.append(b);
-    }
+    row.append(serviceLinks(s));
   }
   return row;
 }

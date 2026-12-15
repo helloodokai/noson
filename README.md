@@ -15,6 +15,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Now playing**: album art, the room or group, volume for each room, drag rooms together to group them.
 - **Menu bar player**: play, skip and volume without opening the window.
 - **Favourites**: your Sonos favourites, one click to play.
+- **Open in Spotify or Apple Music**: every song in Heard, Saved, playlists and the mood map has a small icon that opens it in your service. Pick Spotify, Apple Music or both in Settings.
 - **Room sound**: bass, treble and loudness for each room. The speaker keeps them, so they hold in every app.
 - **Saved songs**: keep what you like with its album art and notes; export as CSV or text.
 - **Heard**: a log of everything that played, to go back to.

@@ -57,7 +57,7 @@ function renderHeard() {
     keep.onclick = () => act(vow.save_song(stamp(), x.title, x.artist, x.album, x.source, "").then(l => { savedSongs = l; keep.textContent = "Saved"; }));
     const drop = el("button", "drop", "Remove");
     drop.onclick = () => act(vow.forget_play(x.at, x.title, x.rooms).then(loadHeard));
-    row.append(what, from, read, keep, drop);
+    row.append(what, from, serviceLinks(x), read, keep, drop);
     out.push(row);
   }
   $("heard-days").replaceChildren(...out);

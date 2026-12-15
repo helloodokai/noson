@@ -252,7 +252,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .library-head input[type=search] { width: 240px; font: inherit; color: inherit; background: rgba(var(--on), .08); border: 0; border-radius: 7px;
   padding: 6px 10px; outline: none; -webkit-user-select: text; user-select: text; }
 .library-head input[type=search]:focus { box-shadow: 0 0 0 1px var(--accent); }
-.heard-row { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 220px) auto auto auto; }
+.heard-row { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 220px) auto auto auto auto; }
 .song .act { font-size: 11px; opacity: 0; transition: opacity .2s; }
 .song:hover .act { opacity: .7; }
 .song .act:hover { opacity: 1; color: var(--accent); }
@@ -416,7 +416,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
   .song .drop, .song .act, .room .mute { opacity: .55; }
 }
 .settings .hint { opacity: .5; font-size: 12px; margin-left: 4px; }
-.song.with-cover { grid-template-columns: 44px 40px minmax(0, 1fr) auto auto auto; align-items: center; }
+.song.with-cover { grid-template-columns: 44px 40px minmax(0, 1fr) auto auto auto auto; align-items: center; }
 .song .cover { width: 40px; height: 40px; border-radius: 6px; background: rgba(255,255,255,.06) center / cover no-repeat;
                box-shadow: 0 2px 8px rgba(0,0,0,.25); }
 @media (max-width: 560px) { .song.with-cover { grid-template-columns: 36px 36px minmax(0, 1fr) auto auto; gap: 10px; } .song .cover { width: 36px; height: 36px; } }
@@ -491,3 +491,12 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
   transition: opacity .25s; }
 .mm-plot .lens.on { opacity: 1; }
 .mm-plot .legs line { stroke: rgba(var(--on), .35); stroke-width: .2; }
+
+/* the way out to Spotify or Apple Music: small marks that light up on the row */
+.services { display: inline-flex; gap: 2px; }
+.service { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; opacity: .38; transition: opacity .2s, background .2s, color .2s; }
+.service svg { width: 16px; height: 16px; fill: currentColor; }
+.song:hover .service { opacity: .7; }
+.service:hover { opacity: 1; background: rgba(var(--on), .08); }
+.service.spotify:hover { color: #1ed760; }
+.service.apple:hover { color: #fc5c74; }
