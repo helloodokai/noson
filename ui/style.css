@@ -165,8 +165,8 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .close:hover::after, .close:focus-visible::after { transform: none !important; }
 .library-head { padding-right: 46px; }
 /* an icon in a pill, with its tooltip above (the footer sits at the bottom) */
-.icon-pill { position: relative; display: grid; place-items: center; width: 34px; padding: 0; }
-.icon-pill svg.icon { width: 16px; height: 16px; }
+.pill.icon-pill { position: relative; display: grid; place-items: center; width: 27px; height: 27px; padding: 0; }
+.icon-pill svg.icon { width: 15px; height: 15px; stroke-width: 2.2; }
 .icon-pill::after { top: auto !important; bottom: calc(100% + 8px); }
 
 /* save what is playing: a quiet outline that fills with the accent once kept */
