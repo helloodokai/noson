@@ -71,7 +71,9 @@ function plot() {
   side.textContent = "calm  ·  energy  ·  intense";
 
   const g = current();
+  const lensRing = svg("circle", { r: 8, class: "lens", cx: -50, cy: -50 }, box);
   const dots = svg("g", { class: "dots" }, box);
+  const where = [];                                 // each dot's own place, for the lens to spread from
   for (const s of placed()) {
     const [dx, dy] = nudge(`${s.title}\n${s.artist}`);
     const x = at(s.card.scores.brightness) + dx, y = at(10 - s.card.scores.energy) + dy;
@@ -79,6 +81,7 @@ function plot() {
     const dot = svg("circle", { cx: x, cy: y, r: 1.3 + Math.min(s.plays, 8) * .22, class: now ? "song now" : s.fresh ? "song fresh" : "song",
                                 style: `--mood: ${readable(s.card.colour) || "var(--accent)"}` }, dots);
     svg("title", {}, dot).textContent = `${s.title}${s.artist ? `, ${s.artist}` : ""} · ${s.card.genre}`;
+    where.push({ dot, x, y, r: Number(dot.getAttribute("r")) });
     dot.onpointerdown = e => e.stopPropagation();
     dot.onclick = () => openNotes(asTrack(s), false);
     dot.onpointerenter = () => peek(s, dot);
@@ -104,6 +107,59 @@ function plot() {
     box.onpointermove = move;
   };
   box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; box.classList.remove("dragging"); };
+
+  // the lens: pointing at songs that crowd one spot fans them out in a ring, each with a line back to its own
+  // place, so each can be pointed at; it stays open until the pointer leaves the ring
+  const legs = svg("g", { class: "legs" }, box);
+  box.insertBefore(legs, dots);
+  let lens = null;                                  // {x, y, reach, members}
+  const glideTo = (w, x, y, r) => {
+    const from = [Number(w.dot.getAttribute("cx")), Number(w.dot.getAttribute("cy")), Number(w.dot.getAttribute("r"))];
+    const start = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - start) / 240), e = 1 - Math.pow(1 - t, 3);
+      w.dot.setAttribute("cx", from[0] + (x - from[0]) * e);
+      w.dot.setAttribute("cy", from[1] + (y - from[1]) * e);
+      w.dot.setAttribute("r", from[2] + (r - from[2]) * e);
+      if (t < 1) w.anim = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(w.anim);
+    w.anim = requestAnimationFrame(step);
+  };
+  const closeLens = () => {
+    if (!lens) return;
+    for (const w of lens.members) glideTo(w, w.x, w.y, w.r);
+    legs.replaceChildren();
+    lensRing.classList.remove("on");
+    lens = null;
+  };
+  const openLens = (mx, my) => {
+    const close = where.filter(w => Math.hypot(w.x - mx, w.y - my) < 4);
+    if (close.length < 2) return;
+    const cx = close.reduce((a, w) => a + w.x, 0) / close.length, cy = close.reduce((a, w) => a + w.y, 0) / close.length;
+    const members = where.filter(w => Math.hypot(w.x - cx, w.y - cy) < 4.5)
+      .sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+    const ring = Math.max(5, members.length * 1.6);
+    lens = { x: cx, y: cy, reach: ring + 4, members };
+    members.forEach((w, i) => {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / members.length;
+      const x = cx + Math.cos(a) * ring, y = cy + Math.sin(a) * ring;
+      svg("line", { x1: w.x, y1: w.y, x2: x, y2: y }, legs);
+      glideTo(w, x, y, Math.max(w.r * 1.25, 2.2));
+    });
+    lensRing.setAttribute("cx", cx); lensRing.setAttribute("cy", cy); lensRing.setAttribute("r", ring + 3.2);
+    lensRing.classList.add("on");
+  };
+  box.addEventListener("pointermove", e => {
+    if (box.onpointermove) return;                 // dragging the dot
+    const r = box.getBoundingClientRect();
+    const mx = (e.clientX - r.left) / r.width * SIZE, my = (e.clientY - r.top) / r.height * SIZE;
+    if (lens && Math.hypot(mx - lens.x, my - lens.y) <= lens.reach) return;
+    closeLens();
+    openLens(mx, my);
+  });
+  box.addEventListener("pointerdown", closeLens);
+  box.addEventListener("pointerleave", () => { closeLens(); $("mm-peek").hidden = true; });
   return box;
 }
 

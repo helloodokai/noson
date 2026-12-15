@@ -486,3 +486,8 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .peek-words span, .peek-words small { font-size: 11px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .peek-words .peek-moods { color: var(--mood); opacity: .9; }
 .song:has(.what.has-art) { align-items: center; }
+
+.mm-plot .lens { fill: rgba(var(--on), .04); stroke: rgba(var(--on), .35); stroke-width: .25; opacity: 0; pointer-events: none;
+  transition: opacity .25s; }
+.mm-plot .lens.on { opacity: 1; }
+.mm-plot .legs line { stroke: rgba(var(--on), .35); stroke-width: .2; }
