@@ -509,7 +509,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .measured small { font-size: 10px; opacity: .4; margin-left: 2px; }
 
 /* the aura behind the cover (vu.js) */
-.aura { position: absolute; left: -16%; top: -16%; width: 132%; height: 132%; pointer-events: none; z-index: -1; }
+.aura { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: -1; }
 .aura[hidden] { display: none; }
 .now .info { position: relative; z-index: 1; }   /* the controls sit above the aura, never under it */
 .cover-stack { isolation: isolate; }

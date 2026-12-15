@@ -56,7 +56,7 @@ function auraRadius(a, base, swell, t, seed, lean) {
 }
 
 // How strong the aura is, from Settings: 0 (off) to 1
-let auraStrength = 0.4;
+let auraStrength = 0.6;
 function showAuraStrength() {
   $("aura-strength").value = Math.round(auraStrength * 100);
   $("aura-strength-n").textContent = auraStrength ? `${Math.round(auraStrength * 100)}` : "Off";
@@ -70,49 +70,67 @@ $("aura-strength").oninput = () => {
   vow.set_aura_strength(Math.round(auraStrength * 100)).catch(() => {});
 };
 
-// The canvas reaches a little past the cover on every side (see .aura); the shapes, with their blur, are kept
-// inside it, so nothing is ever cut off at its edge. The blur is the canvas's own CSS filter, which every
-// web view draws (a canvas context's filter is not drawn everywhere).
+// The canvas covers the whole window behind everything (see .aura), and the glow is centred on the cover. Its
+// shapes, blur and all, are kept inside the window, so nothing is ever cut off at an edge. It is drawn at half
+// size and blurred by the canvas's own CSS filter, which every web view draws (a canvas context's filter is not
+// drawn everywhere). Strength 60 is the glow as first designed; 100 is stronger.
+const AURA_SCALE = 0.5;
 function drawAura(canvas, needles, t) {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== w) {
+  const box = canvas.getBoundingClientRect();
+  const cover = canvas.parentElement.getBoundingClientRect();
+  const w = Math.round(box.width * AURA_SCALE), h = Math.round(box.height * AURA_SCALE);
+  if (!w || !h) return;
+  const size = Math.min(cover.width, cover.height) * AURA_SCALE;        // the cover, in canvas pixels
+  const blur = Math.round(size * 0.09);
+  if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w; canvas.height = h;
-    canvas.style.filter = `blur(${Math.round(w * 0.02)}px)`;
+    canvas.style.filter = `blur(${Math.round(blur / AURA_SCALE)}px)`;
   }
   const c = canvas.getContext("2d");
   c.clearRect(0, 0, w, h);
   if (!auraStrength) return;
+  const power = auraStrength / 0.6;
   const css = getComputedStyle(document.documentElement);
   const accent = css.getPropertyValue("--accent").trim() || "#fff";
   const colours = [vu.colour || accent, accent, vu.colour || accent];
   const level = (needles[0] + needles[1]) / 2, lean = needles[1] - needles[0];
-  const cx = w / 2, cy = h / 2;
-  const room = Math.min(w, h) / 2 - w * 0.02 * 2.5;                 // the most the shape may reach, blur and all
-  const base = Math.min(w, h) * 0.38;                                // the cover's own edge: the beat pushes it out from there
+  const cx = (cover.left + cover.width / 2 - box.left) * AURA_SCALE, cy = (cover.top + cover.height / 2 - box.top) * AURA_SCALE;
+  const base = size * 0.8;                                               // well past the cover's corners
+  // the furthest it may reach at angle a, blur and all: up to the window's edge in that direction, so it is big
+  // where there is space and gives way where the cover is near an edge
+  const margin = blur * 2.5;
+  const room = a => {
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const tx = dx > 1e-6 ? (w - cx) / dx : dx < -1e-6 ? cx / -dx : Infinity;
+    const ty = dy > 1e-6 ? (h - cy) / dy : dy < -1e-6 ? cy / -dy : Infinity;
+    return Math.max(0, Math.min(tx, ty) - margin);
+  };
+  c.globalCompositeOperation = "lighter";
   colours.forEach((colour, k) => {
     c.beginPath();
     for (let i = 0; i <= 72; i++) {
       const a = (i / 72) * Math.PI * 2;
-      const r = Math.min(room, auraRadius(a, base * (1 - k * 0.05), level * auraStrength * (1 - k * 0.25), t + k * 1.7, k * 2.3, lean));
+      const r = Math.min(room(a), auraRadius(a, base * (1 + k * 0.06), level * (1 - k * 0.25), t + k * 1.7, k * 2.3, lean));
       const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
       if (i) c.lineTo(x, y); else c.moveTo(x, y);
     }
-    c.globalAlpha = (0.12 + level * 0.3) * auraStrength * (1 - k * 0.2);
+    c.globalAlpha = Math.min(1, (0.14 + level * 0.3 - k * 0.03) * power);
     c.fillStyle = colour;
     c.fill();
   });
+  c.globalCompositeOperation = "source-over";
   for (const r of vu.ripples) {
     const age = (t - r.born) / 1.6;
     c.beginPath();
     for (let i = 0; i <= 72; i++) {
       const a = (i / 72) * Math.PI * 2;
-      const rr = Math.min(room, auraRadius(a, base * (0.95 + age * 0.3), 0, r.born, r.seed, 0));
+      const rr = Math.min(room(a), auraRadius(a, base * (1 + age * 0.35), 0, r.born, r.seed, 0));
       const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
       if (i) c.lineTo(x, y); else c.moveTo(x, y);
     }
-    c.globalAlpha = Math.max(0, (1 - age) * (1 - age) * 0.5 * r.strength * auraStrength);
+    c.globalAlpha = Math.max(0, Math.min(1, (1 - age) * (1 - age) * 0.5 * r.strength * power));
     c.strokeStyle = vu.colour || accent;
-    c.lineWidth = 2;
+    c.lineWidth = 1.5;
     c.stroke();
   }
   c.globalAlpha = 1;

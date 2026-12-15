@@ -928,14 +928,14 @@ fn service_from(text: str) -> str uses Alloc
     return "both";
 }
 
-// The aura's strength, 0 (off) to 100; 40 until it is set.
+// The aura's strength, 0 (off) to 100; 60 (as first designed) until it is set.
 fn aura_from(text: str) -> i64
-  example aura_from("") == 40
+  example aura_from("") == 60
   example aura_from("0") == 0
   example aura_from("250") == 100
 {
-    if not is_i64(text.trim()) { return 40; }
-    let n = parse_i64(text.trim(), 40);
+    if not is_i64(text.trim()) { return 60; }
+    let n = parse_i64(text.trim(), 60);
     if n < 0 { return 0; }
     if n > 100 { return 100; }
     return n;
