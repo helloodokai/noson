@@ -4,7 +4,7 @@
 const albumOf = t => (t.album === t.source || t.album === t.title ? "" : t.album);
 const trackOf = g => ({ title: g.track.title, artist: g.track.artist, album: albumOf(g.track), source: g.track.source, art: g.track.art });
 const sameTrack = (a, b) => Boolean(a && b && a.title === b.title && a.artist === b.artist);
-const overlays = ["library", "saved", "heard", "notes", "settings", "playlist"];
+const overlays = ["library", "saved", "heard", "notes", "settings", "playlist", "moodmap"];
 
 // ---------- everything heard: each group's track is logged as it starts ----------
 
@@ -136,39 +136,46 @@ async function moreNotes() {
 
 const SCORES = [["energy", "Energy"], ["brightness", "Bright"], ["dance", "Dance"], ["acoustic", "Acoustic"], ["vocals", "Vocal"], ["tempo", "Tempo"]];
 
-// A model on this Mac does one thing at a time well, so there the card waits for the notes to finish;
-// a model in the cloud writes both at once.
+// A model on this Mac does one thing at a time well, so there cards wait while notes are being written;
+// a model in the cloud writes both at once. Cards are asked for one at a time either way (the mood map may want
+// many), each as a stream so no other call waits on it.
 const onThisMachine = s => s.provider === "ollama" && !/ollama\.com/.test(s.address);
 const wait = ms => new Promise(r => setTimeout(r, ms));
+const notesBusy = () => Boolean(notes.stream) || (!$("notes").hidden && Boolean(notes.track) && !notes.done);
+let cardQueue = Promise.resolve();
+
+// The track's card made by the model ({card: JSON text or "", error}); wanted() false gives up.
+function askCard(track, wanted) {
+  const job = async () => {
+    if (!wanted()) return { card: "", error: "" };
+    if (onThisMachine(await vow.ai_settings())) while (wanted() && notesBusy()) await wait(400);
+    if (!wanted()) return { card: "", error: "" };
+    const s = await vow.card_start(track.title, track.artist, track.album, track.source);
+    if (!s.stream) return { card: "", error: s.error };
+    let answer = "";
+    for (;;) {
+      if (!wanted()) { vow.stream_stop(s.stream).catch(() => {}); return { card: "", error: "" }; }
+      const p = await vow.stream_poll(s.stream);
+      answer += p.text;
+      if (p.done) return p.error ? { card: "", error: p.error } : { card: await vow.keep_card(track.title, track.artist, answer), error: "" };
+      await wait(250);
+    }
+  };
+  const run = cardQueue.then(job, job).catch(e => ({ card: "", error: String(e.message || e) }));
+  cardQueue = run;
+  return run;
+}
 
 async function loadCard(track) {
   Object.assign(notes, { card: null, carding: true });
   renderCard();
   const here = () => sameTrack(track, notes.track) && !$("notes").hidden;
-  const done = card => {
-    if (!sameTrack(track, notes.track)) return;
-    try { notes.card = card ? JSON.parse(card) : null; } catch (_) { notes.card = null; }
-    notes.carding = false;
-    renderCard();
-  };
-  try {
-    const kept = await vow.kept_card(track.title, track.artist);
-    if (kept) return done(kept);
-    if (onThisMachine(await vow.ai_settings())) {
-      while (here() && (notes.stream || !notes.done)) await wait(400);
-    }
-    if (!here()) return;
-    const s = await vow.card_start(track.title, track.artist, track.album, track.source);
-    if (!s.stream) return done("");
-    let answer = "";
-    for (;;) {
-      if (!here()) { vow.stream_stop(s.stream).catch(() => {}); return; }
-      const p = await vow.stream_poll(s.stream);
-      answer += p.text;
-      if (p.done) return done(p.error ? "" : await vow.keep_card(track.title, track.artist, answer));
-      await wait(250);
-    }
-  } catch (_) { done(""); }
+  let card = await vow.kept_card(track.title, track.artist).catch(() => "");
+  if (!card) card = (await askCard(track, here)).card;
+  if (!sameTrack(track, notes.track)) return;
+  try { notes.card = card ? JSON.parse(card) : null; } catch (_) { notes.card = null; }
+  notes.carding = false;
+  renderCard();
 }
 
 const svg = (tag, attrs, parent) => {

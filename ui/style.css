@@ -406,3 +406,38 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .song.track .n { font-size: 12px; opacity: .4; font-variant-numeric: tabular-nums; text-align: right; }
 .library .writer { margin: 0 0 6px; }
 .hint-line { font-size: 12px; opacity: .45; margin: 18px 0 0; line-height: 1.5; }
+
+/* the mood map */
+.mm-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 36px; min-height: 0; }
+.mm-area { position: relative; display: grid; place-items: center; min-height: 0; container-type: inline-size; }
+.mm-plot { width: min(100cqi, calc(100vh - 200px)); height: min(100cqi, calc(100vh - 200px)); touch-action: none; cursor: crosshair; user-select: none; }
+.mm-plot .field { fill: rgba(var(--on), .03); stroke: rgba(var(--on), .1); stroke-width: .25; }
+.mm-plot .grid { stroke: rgba(var(--on), .05); stroke-width: .2; }
+.mm-plot .axis { stroke: rgba(var(--on), .12); stroke-width: .25; }
+.mm-plot .corner { font-size: 2.6px; fill: rgba(var(--on), .28); letter-spacing: .08em; text-transform: uppercase; }
+.mm-plot .axis-label { font-size: 2.4px; fill: rgba(var(--on), .4); letter-spacing: .04em; }
+.mm-plot .song { fill: var(--mood); opacity: .85; cursor: pointer; transition: opacity .2s; transform-box: fill-box; transform-origin: center; }
+.mm-plot .song:hover { opacity: 1; stroke: rgba(var(--on), .9); stroke-width: .35; }
+.mm-plot .song.fresh { animation: pop .6s var(--ease) both; }
+.mm-plot .song.now { stroke: #fff; stroke-width: .5; animation: beat 1.6s ease-in-out infinite; }
+@keyframes pop { from { transform: scale(0); opacity: 0; } }
+@keyframes beat { 50% { transform: scale(1.35); } }
+.mm-plot .pin { pointer-events: none; }
+.mm-plot .pin .reach { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: .25; stroke-dasharray: 1 1; }
+.mm-plot .pin .dot { fill: var(--accent); stroke: #fff; stroke-width: .5; transition: r .15s; }
+.mm-plot.dragging .pin .dot { r: 3.2; }
+.mm-hint { position: absolute; inset: auto 0 45% 0; text-align: center; opacity: .6; font-size: 13px; }
+.mm-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; }
+.mm-side h3 { font-size: 26px; font-weight: 650; letter-spacing: -.02em; }
+.mm-side h4 { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; opacity: .5; margin-top: 14px; }
+.mm-scores { font-size: 12px; opacity: .5; }
+.mm-side .tracks { list-style: none; padding: 0; margin: 0; }
+.mm-side .song { padding: 6px 0; grid-template-columns: minmax(0, 1fr) auto auto; }
+.mm-side #mm-find { align-self: flex-start; margin-top: 14px; }
+#mm-more.busy { color: var(--accent); }
+@media (max-width: 860px) {
+  .moodmap { overflow-y: auto; }
+  .mm-body { grid-template-columns: minmax(0, 1fr); }
+  .mm-plot { width: min(100cqi, 60vh); height: min(100cqi, 60vh); }
+}
+@media (prefers-reduced-motion: reduce) { .mm-plot .song.now { animation: none; } }

@@ -14,6 +14,7 @@ import "songs";
 import "heard";
 import "notes";
 import "card";
+import "moodmap";
 import "pictures";
 import "playlist";
 import "update";
@@ -644,6 +645,37 @@ pub fn keep_card(title: str, artist: str, answer: str) -> str uses Env, Fs
         write_file(saved_card_file(title, artist), card);
     }
     return card;
+}
+
+// --- the mood map: songs heard, placed by their sound cards, and new songs for a spot on it ---
+
+// Every song heard (the most recent MAP_MAX), with its play count and its sound card if it has one.
+pub fn mood_songs() -> List[MapSong] uses Env, Fs(read) {
+    var out = map_songs(plays(), MAP_MAX);
+    var i = 0;
+    while i < out.len {
+        out[i].card = kept_card(out[i].title, out[i].artist);
+        i += 1;
+    }
+    return out;
+}
+
+// Starts the model on songs with this feel (read them with stream_poll, then mood_songs_from); near is the
+// listener's own songs close to that spot, as "Title | Artist" lines.
+pub fn mood_start(energy: i64, brightness: i64, near: str) -> NotesStart uses Env, Fs(read), Secret, Model
+  requires energy >= 0 and energy <= 10 and brightness >= 0 and brightness <= 10
+{
+    let s = ai_settings();
+    if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
+    if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
+    let chat = chat_think(chat_model(chat_new(mood_system()), model_spec(s)), false);
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", mood_prompt(energy, brightness, near))), cached: "",
+                        error: "", by: written_by(s, false), };
+}
+
+// The songs in the model's answer so far.
+pub fn mood_songs_from(answer: str, near: str) -> List[PlaylistSong] uses Alloc {
+    return mood_picks(answer, near);
 }
 
 // Keeps finished notes and who wrote them, so the track's notes open at once next time; a saved song keeps them

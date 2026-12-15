@@ -1,0 +1,222 @@
+/* The mood map: every song heard, placed by its sound card (brightness across, energy up). Drag the dot to a
+   feel to see your own songs near it, and ask the model for new ones there. Uses listen.js's askCard, readable,
+   svg, wait and openNotes, and playlist.js's findLink. */
+
+const mm = {
+  songs: [],          // [{title, artist, album, source, plays, card}], card parsed or null
+  spot: { e: 6, b: 6 },   // the dot: energy and brightness, 0..10
+  mapping: false,     // filling in cards for songs that have none
+  mapped: 0,          // how many this round
+  toMap: 0,
+  stream: 0,          // the model's new songs for the spot, still arriving
+  near: "",           // the listener's songs near the spot, sent with the ask
+  picks: [],          // [{title, artist}]
+  by: "",
+  error: "",
+};
+
+const PAD = 8, SIZE = 100, IN = 4;                         // IN keeps the songs inside the frame
+const at = v => PAD + IN + (SIZE - 2 * PAD - 2 * IN) * v / 10;   // a score as a place on the plot
+const score = px => Math.max(0, Math.min(10, Math.round((px - PAD - IN) / (SIZE - 2 * PAD - 2 * IN) * 100) / 10));
+
+const ENERGY = ["Still", "Still", "Still", "Calm", "Calm", "Steady", "Steady", "Lively", "Lively", "Intense", "Intense"];
+const LIGHT = ["dark", "dark", "dark", "moody", "moody", "even", "even", "warm", "warm", "bright", "bright"];
+const spotWords = s => `${ENERGY[Math.round(s.e)]} and ${LIGHT[Math.round(s.b)]}`;
+
+// a small fixed nudge per song, so songs with the same scores do not hide one another
+function nudge(t) {
+  let h = 0;
+  for (const c of t) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return [((h & 255) / 255 - .5) * 3, (((h >> 8) & 255) / 255 - .5) * 3];
+}
+
+const placed = () => mm.songs.filter(s => s.card);
+const dist = (s, p) => Math.hypot(s.card.scores.brightness - p.b, s.card.scores.energy - p.e);
+const nearest = () => placed().sort((x, y) => dist(x, mm.spot) - dist(y, mm.spot)).slice(0, 6);
+const asTrack = s => ({ title: s.title, artist: s.artist, album: s.album, source: s.source, art: "" });
+
+async function openMoodMap() {
+  for (const id of overlays) $(id).hidden = id !== "moodmap";
+  const list = await vow.mood_songs().catch(() => []);
+  mm.songs = list.map(s => { let card = null; try { card = s.card ? JSON.parse(s.card) : null; } catch (_) {} return { ...s, card }; });
+  const g = current();
+  const now = g && mm.songs.find(s => sameTrack(s, g.track) && s.card);
+  if (now) mm.spot = { e: now.card.scores.energy, b: now.card.scores.brightness };
+  renderMoodMap();
+}
+
+function closeMoodMap() {
+  $("moodmap").hidden = true;
+  mm.mapping = false;
+  stopMoodPicks();
+}
+
+// ---------- the plot ----------
+
+function plot() {
+  const box = svg("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, class: "mm-plot", role: "img" });
+  svg("title", {}, box).textContent = "Your songs by feel: brightness across, energy up";
+  svg("rect", { x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD, rx: 2, class: "field" }, box);
+  for (const v of [2.5, 5, 7.5]) {
+    svg("line", { x1: at(v), y1: PAD, x2: at(v), y2: SIZE - PAD, class: v === 5 ? "axis" : "grid" }, box);
+    svg("line", { x1: PAD, y1: at(v), x2: SIZE - PAD, y2: at(v), class: v === 5 ? "axis" : "grid" }, box);
+  }
+  const word = (x, y, t, cls, anchor) => { svg("text", { x, y, class: cls, "text-anchor": anchor || "middle" }, box).textContent = t; };
+  word(PAD + 2, PAD + 4.5, "Brooding", "corner", "start");
+  word(SIZE - PAD - 2, PAD + 4.5, "Euphoric", "corner", "end");
+  word(PAD + 2, SIZE - PAD - 2.5, "Melancholy", "corner", "start");
+  word(SIZE - PAD - 2, SIZE - PAD - 2.5, "Sunny", "corner", "end");
+  word(SIZE / 2, SIZE - 2.5, "dark  ·  brightness  ·  bright", "axis-label");
+  const side = svg("text", { x: 3.5, y: SIZE / 2, class: "axis-label", "text-anchor": "middle", transform: `rotate(-90 3.5 ${SIZE / 2})` }, box);
+  side.textContent = "calm  ·  energy  ·  intense";
+
+  const g = current();
+  const dots = svg("g", { class: "dots" }, box);
+  for (const s of placed()) {
+    const [dx, dy] = nudge(`${s.title}\n${s.artist}`);
+    const x = at(s.card.scores.brightness) + dx, y = at(10 - s.card.scores.energy) + dy;
+    const now = g && sameTrack(s, g.track);
+    const dot = svg("circle", { cx: x, cy: y, r: 1.3 + Math.min(s.plays, 8) * .22, class: now ? "song now" : s.fresh ? "song fresh" : "song",
+                                style: `--mood: ${readable(s.card.colour) || "var(--accent)"}` }, dots);
+    svg("title", {}, dot).textContent = `${s.title}${s.artist ? `, ${s.artist}` : ""} · ${s.card.genre}`;
+    dot.onpointerdown = e => e.stopPropagation();
+    dot.onclick = () => openNotes(asTrack(s), false);
+    s.fresh = false;
+  }
+
+  const pin = svg("g", { class: "pin", transform: `translate(${at(mm.spot.b)} ${at(10 - mm.spot.e)})` }, box);
+  svg("circle", { r: 9, class: "reach" }, pin);
+  svg("circle", { r: 2.4, class: "dot" }, pin);
+
+  const move = e => {
+    const r = box.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width * SIZE, y = (e.clientY - r.top) / r.height * SIZE;
+    mm.spot = { b: score(x), e: 10 - score(y) };
+    pin.setAttribute("transform", `translate(${at(mm.spot.b)} ${at(10 - mm.spot.e)})`);
+    renderSpot();
+  };
+  box.onpointerdown = e => {
+    box.setPointerCapture(e.pointerId);
+    box.classList.add("dragging");
+    move(e);
+    box.onpointermove = move;
+  };
+  box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; box.classList.remove("dragging"); };
+  return box;
+}
+
+// ---------- the side: the spot, your songs near it, new songs for it ----------
+
+function songRow(s, open) {
+  const row = el("li", "song track");
+  const what = el("div", "what");
+  what.append(el("b", "", s.title), el("span", "", s.artist));
+  row.append(what);
+  if (open) {
+    const b = el("button", "act", "Notes");
+    b.onclick = () => openNotes(asTrack(s), false);
+    row.append(b);
+  } else {
+    for (const [service, name] of [["spotify", "Spotify"], ["apple", "Apple Music"]]) {
+      const b = el("button", "act", name);
+      b.onclick = () => vow.open_link(findLink(service, s)).catch(() => {});
+      row.append(b);
+    }
+  }
+  return row;
+}
+
+function renderSpot() {
+  $("mm-words").textContent = spotWords(mm.spot);
+  $("mm-scores").textContent = `Energy ${mm.spot.e.toFixed(1)} · Brightness ${mm.spot.b.toFixed(1)}`;
+  const near = nearest();
+  $("mm-near").replaceChildren(...(near.length ? near.map(s => songRow(s, true))
+    : [el("li", "empty", "Your songs show here once they are on the map.")]));
+  $("mm-find").disabled = Boolean(mm.stream);
+  $("mm-find").textContent = mm.stream ? "Finding…" : mm.picks.length ? "Find again here" : "Find new songs here";
+  $("mm-by").hidden = !mm.by;
+  $("mm-by").textContent = mm.by ? `Chosen by ${mm.by}` : "";
+  const rows = mm.picks.map(s => songRow(s, false));
+  if (mm.stream && !mm.picks.length) rows.push(el("li", "empty", "Choosing…"));
+  if (mm.error) rows.push(el("li", "empty", mm.error));
+  $("mm-picks").replaceChildren(...rows);
+}
+
+function renderMoodMap() {
+  if ($("moodmap").hidden) return;
+  const all = mm.songs.length, on = placed().length, left = all - on;
+  $("mm-count").textContent = all ? `${on} of ${all} songs placed` : "";
+  const more = $("mm-more");
+  more.hidden = !mm.mapping && left === 0;
+  more.textContent = mm.mapping ? `Stop (${mm.mapped} of ${mm.toMap})` : `Place ${left} more`;
+  more.classList.toggle("busy", mm.mapping);
+  const area = $("mm-area");
+  if (!all) area.replaceChildren(el("p", "empty", "Nothing heard yet. Songs that play on your speakers are placed here by how they feel."));
+  else {
+    area.replaceChildren(plot());
+    if (!on && !mm.mapping) area.append(el("p", "mm-hint", `The model sizes up each song to place it. Choose “Place ${left} more” to start.`));
+  }
+  renderSpot();
+}
+
+// ---------- filling in the map: one song at a time, newest first ----------
+
+async function placeMore() {
+  if (mm.mapping) { mm.mapping = false; renderMoodMap(); return; }
+  const todo = mm.songs.filter(s => !s.card);
+  Object.assign(mm, { mapping: true, mapped: 0, toMap: todo.length, error: "" });
+  renderMoodMap();
+  const wanted = () => mm.mapping && !$("moodmap").hidden;
+  for (const s of todo) {
+    while (wanted() && mm.stream) await wait(400);           // new songs for the spot go first
+    if (!wanted()) break;
+    const r = await askCard(asTrack(s), wanted);
+    if (r.error) { mm.error = WHY[r.error] || `Placing stopped: ${r.error}`; break; }
+    try { s.card = r.card ? JSON.parse(r.card) : null; } catch (_) { s.card = null; }
+    s.fresh = Boolean(s.card);
+    mm.mapped += 1;
+    renderMoodMap();
+  }
+  mm.mapping = false;
+  renderMoodMap();
+}
+
+// ---------- new songs for the spot ----------
+
+function stopMoodPicks() {
+  if (mm.stream) vow.stream_stop(mm.stream).catch(() => {});
+  mm.stream = 0;
+}
+
+async function findMoodPicks() {
+  stopMoodPicks();
+  const e = Math.round(mm.spot.e), b = Math.round(mm.spot.b);
+  mm.near = nearest().slice(0, 5).map(s => `${s.title} | ${s.artist}`).join("\n");
+  Object.assign(mm, { picks: [], by: "", error: "" });
+  let s;
+  try { s = await vow.mood_start(e, b, mm.near); } catch (err) { s = { stream: 0, error: String(err.message || err) }; }
+  if (!s.stream) { mm.error = WHY[s.error] || s.error; renderSpot(); return; }
+  Object.assign(mm, { stream: s.stream, by: s.by });
+  renderSpot();
+  const id = s.stream;
+  let text = "", lines = 0;
+  while (id === mm.stream) {
+    if ($("moodmap").hidden) { stopMoodPicks(); return; }
+    const p = await vow.stream_poll(id).catch(err => ({ text: "", done: true, error: String(err.message || err) }));
+    if (id !== mm.stream) return;
+    text += p.text;
+    const whole = p.done ? text : text.slice(0, text.lastIndexOf("\n") + 1);
+    if (whole.split("\n").length !== lines || p.done) {
+      lines = whole.split("\n").length;
+      mm.picks = await vow.mood_songs_from(whole, mm.near);
+    }
+    if (p.done) { mm.stream = 0; if (p.error) mm.error = p.error; }
+    renderSpot();
+    if (!p.done) await wait(250);
+  }
+}
+
+$("moodmap-open").onclick = openMoodMap;
+$("moodmap-close").onclick = closeMoodMap;
+$("mm-more").onclick = placeMore;
+$("mm-find").onclick = findMoodPicks;

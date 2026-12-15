@@ -22,6 +22,8 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Sound card** (optional): beside the notes, the same model sizes the track up: genre and style, era,
   three moods, and a radar of energy, brightness, danceability, acoustic, vocals and tempo. It's the model's
   judgement from what it knows, not a measurement of the audio.
+- **Mood map** (optional): every song you've heard, placed by its sound card, brightness across and energy up.
+  Drag the dot to a feel to see your songs near it, and ask the model for new ones there.
 - **Playlist** (optional): ask the same model for 20 songs that follow the one playing, then export them
   for Spotify or Apple Music.
 
