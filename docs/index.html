@@ -89,9 +89,13 @@ nav .get { background: var(--orange); color: #fff; padding: 6px 14px; border-rad
 
 /* ---------- parallax band ---------- */
 .band { position: relative; height: 120vh; overflow: hidden; display: grid; align-items: end; }
-.band .bg { position: absolute; inset: -18% 0; background: center / cover no-repeat; will-change: transform; }
+.band .bg { position: absolute; inset: -18% -5%; background: center / cover no-repeat; will-change: transform; filter: blur(60px) saturate(1.4) brightness(.55); }
 .band .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--bg) 0%, rgba(11,11,12,.2) 30%, rgba(11,11,12,.55) 65%, var(--bg) 100%); }
 .band .wrap { position: relative; padding-bottom: 16vh; }
+.duo { display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; max-width: 1280px; }
+.duo .big { font-size: clamp(44px, 6vw, 88px); }
+.band .mac.float img { opacity: 1; transform: none; }
+.band { align-items: center; }
 .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
 .chips span { border: 1px solid rgba(255,255,255,.22); border-radius: 980px; padding: 8px 16px; font-size: 15px; backdrop-filter: blur(10px); background: rgba(0,0,0,.25); }
 
@@ -110,7 +114,7 @@ nav .get { background: var(--orange); color: #fff; padding: 6px 14px; border-rad
 .wall { padding: 180px 0 40px; overflow: hidden; }
 .wall .wrap { text-align: center; margin-bottom: 60px; }
 .wall .lede { margin: 18px auto 0; }
-.row { display: flex; gap: 22px; width: max-content; will-change: transform; margin-bottom: 22px; }
+.row { transform: translate3d(-25%, 0, 0); display: flex; gap: 22px; width: max-content; will-change: transform; margin-bottom: 22px; }
 .row img { width: clamp(150px, 18vw, 250px); aspect-ratio: 1; object-fit: cover; border-radius: 14px; box-shadow: 0 30px 60px -25px rgba(0,0,0,.9); }
 
 /* ---------- privacy ---------- */
@@ -172,7 +176,7 @@ footer .sp { flex: 1; }
   .bento { grid-template-columns: 1fr; } .tile.w2, .tile.w3, .tile.w4 { grid-column: auto; }
   .split, .made, .plat { grid-template-columns: 1fr; }
   nav .hide { display: none; }
-  .band { height: 90vh; }
+  .band { height: auto; padding: 120px 0; } .duo { grid-template-columns: 1fr; }
 }
 .mobile-steps { display: none; }
 .mobile-steps h3 { font-size: 32px; margin-bottom: 12px; } .mobile-steps p { color: var(--dim); margin: 0 0 22px; }
@@ -181,7 +185,7 @@ footer .sp { flex: 1; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .tilt { transform: none !important; }
-  .floaters img, .row, .band .bg { transform: none !important; }
+  .floaters img, .row, .band .bg, .band .mac.float { transform: none !important; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .statement .w { color: var(--ink); }
 }
@@ -253,12 +257,15 @@ footer .sp { flex: 1; }
 </section>
 
 <section class="band">
-  <div class="bg" data-speed=".25" style="background-image:url(img/notes.jpg)"></div>
-  <div class="wrap reveal">
+  <div class="bg" data-speed=".25" style="background-image:url(img/cover-pelagic.jpg)"></div>
+  <div class="wrap duo">
+  <div class="reveal">
     <div class="eyebrow">Your model, your choice</div>
     <h2 class="big">Know what<br>you're hearing.</h2>
     <p class="lede" style="margin-top:22px">Bring your own key, or keep it all on your own machine with Ollama. Turn web search on for sources. Turn thinking off for answers in a second.</p>
     <div class="chips"><span>OpenAI</span><span>Anthropic</span><span>Ollama, local or cloud</span><span>Web search</span><span>Off by default</span></div>
+  </div>
+  <div class="mac float" data-speed="-.12"><img src="img/notes.jpg" alt="Notes on the playing song" loading="lazy"></div>
   </div>
 </section>
 
@@ -395,6 +402,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const tilt = document.getElementById("tilt");
 const floaters = [...document.querySelectorAll("[data-speed]")];
 const rows = [...document.querySelectorAll("[data-drift]")];
+for (const r of rows) r.innerHTML += r.innerHTML;   // twice as long, so neither edge ever shows
 const story = document.querySelector(".story");
 const steps = [...document.querySelectorAll(".step")], dots = [...document.querySelectorAll("#dots i")], shots = [...document.querySelectorAll("#storymac img")];
 let shown = 0;
@@ -413,7 +421,7 @@ function frame() {
     }
     for (const r of rows) {
       const b = r.getBoundingClientRect();
-      r.style.transform = `translate3d(${(b.top - vh) * .35 * r.dataset.drift - (r.dataset.drift > 0 ? 600 : 0)}px, 0, 0)`;
+      r.style.transform = `translate3d(${-r.scrollWidth / 4 + (b.top - vh) * .35 * r.dataset.drift}px, 0, 0)`;
     }
   }
   // words light up from a third of the way down the screen
