@@ -1,0 +1,100 @@
+import "heard";
+
+// Listening stats from the heard log. Pure: main.vow hands it the plays and today's date.
+
+pub struct Count { name: str, n: i64, }
+
+pub struct Stats {
+    plays: i64, songs: i64, artists: i64,
+    hours: List[i64],          // plays by hour of the day, 0 to 23
+    days: List[Count],         // the last 14 days, oldest first: "2026-12-15" and its plays
+    top_artists: List[Count], top_songs: List[Count], rooms: List[Count], sources: List[Count],
+}
+
+// The biggest counts first, at most limit of them; ties keep the order they were first seen.
+pub fn top_counts(m: Map[str, i64], limit: i64) -> List[Count] uses Alloc
+  example top_counts(stats_tally(list_of(["a", "b", "b", "c", "c", "c"])), 2)[0].name == "c"
+  example top_counts(stats_tally(list_of(["a", "b", "b"])), 5).len == 2
+{
+    var all = list(Count);
+    for k in m { all.push(Count { name: k, n: m.get(k), }); }
+    var i = 1;
+    while i < all.len {
+        var j = i;
+        while j > 0 and all[j - 1].n < all[j].n {
+            let t = all[j - 1];
+            all[j - 1] = all[j];
+            all[j] = t;
+            j -= 1;
+        }
+        i += 1;
+    }
+    var out = list(Count);
+    for c in all {
+        if out.len < limit { out.push(c); }
+    }
+    return out;
+}
+
+pub fn stats_tally(names: List[str]) -> Map[str, i64] uses Alloc
+  example stats_tally(list_of(["a", "a", ""])).get_or("a", 0) == 2
+  example stats_tally(list_of(["a", "a", ""])).has("") == false
+{
+    var m = map(str, i64);
+    for n in names {
+        if n.trim().len > 0 { m.set(n, m.get_or(n, 0) + 1); }
+    }
+    return m;
+}
+
+// The rooms of a play, one by one ("Den + Office" is two).
+fn play_rooms(rooms: str) -> List[str] uses Alloc
+  example play_rooms("Den + Office").len == 2
+{
+    var out = list(str);
+    for r in rooms.split(" + ") { out.push(r.trim()); }
+    return out;
+}
+
+pub fn stats_of(all: List[Play], today: str) -> Stats uses Alloc
+  example stats_of(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:10,Go,PSB,,Spotify,Den + Office\n2026-12-15 08:40,Go,PSB,,Spotify,Den\n2026-12-14 21:00,Yes,Blur,,,Den\n"), "2026-12-15").top_songs[0].n == 2
+  example stats_of(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:10,Go,PSB,,Spotify,Den + Office\n2026-12-15 08:40,Go,PSB,,Spotify,Den\n2026-12-14 21:00,Yes,Blur,,,Den\n"), "2026-12-15").hours[8] == 2
+  example stats_of(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:10,Go,PSB,,Spotify,Den + Office\n2026-12-14 21:00,Yes,Blur,,,Den\n"), "2026-12-15").days[13].n == 1
+  example stats_of(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:10,Go,PSB,,Spotify,Den + Office\n2026-12-14 21:00,Yes,Blur,,,Den\n"), "2026-12-15").rooms[0].name == "Den"
+  example stats_of(list(Play), "2026-12-15").plays == 0
+{
+    var hours = list(i64);
+    for h in 0..24 { hours.push(0); }
+    var per_day = map(str, i64);
+    var artists = list(str);
+    var songs = list(str);
+    var rooms = list(str);
+    var sources = list(str);
+    for p in all {
+        if p.at.len >= 13 {
+            let h = parse_i64(p.at[11..13], -1);
+            if h >= 0 and h < 24 { hours[h] = hours[h] + 1; }
+        }
+        if p.at.len >= 10 { per_day.set(p.at[0..10], per_day.get_or(p.at[0..10], 0) + 1); }
+        artists.push(p.artist);
+        songs.push(f"{p.title} · {p.artist}");
+        sources.push(p.source);
+        for r in play_rooms(p.rooms) { rooms.push(r); }
+    }
+    var days = list(Count);
+    var back = 13;
+    while back >= 0 {
+        let d = date_add_days(today, 0 - back);
+        days.push(Count { name: d, n: per_day.get_or(d, 0), });
+        back -= 1;
+    }
+    let a = stats_tally(artists);
+    let s = stats_tally(songs);
+    var n_artists = 0;
+    for k in a { n_artists += 1; }
+    var n_songs = 0;
+    for k in s { n_songs += 1; }
+    return Stats { plays: all.len, songs: n_songs, artists: n_artists, hours: hours, days: days,
+                   top_artists: top_counts(a, 5), top_songs: top_counts(s, 5),
+                   rooms: top_counts(stats_tally(rooms), 6), sources: top_counts(stats_tally(sources), 4), };
+}

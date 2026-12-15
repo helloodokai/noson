@@ -4,7 +4,7 @@
 const albumOf = t => (t.album === t.source || t.album === t.title ? "" : t.album);
 const trackOf = g => ({ title: g.track.title, artist: g.track.artist, album: albumOf(g.track), source: g.track.source, art: g.track.art });
 const sameTrack = (a, b) => Boolean(a && b && a.title === b.title && a.artist === b.artist);
-const overlays = ["library", "saved", "heard", "notes", "settings", "playlist", "moodmap"];
+const overlays = ["library", "saved", "heard", "notes", "settings", "playlist", "moodmap", "stats", "alarms"];
 
 // ---------- everything heard: each group's track is logged as it starts ----------
 
@@ -172,6 +172,7 @@ async function loadCard(track) {
   renderCard();
   const here = () => sameTrack(track, notes.track) && !$("notes").hidden;
   let card = await vow.kept_card(track.title, track.artist).catch(() => "");
+  if (card && !card.includes('"facts"')) card = await vow.card_facts(track.title, track.artist).catch(() => card);   // made before 1.4
   if (!card) card = (await askCard(track, here)).card;
   if (!sameTrack(track, notes.track)) return;
   try { notes.card = card ? JSON.parse(card) : null; } catch (_) { notes.card = null; }

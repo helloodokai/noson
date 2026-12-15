@@ -15,6 +15,9 @@ import "heard";
 import "notes";
 import "card";
 import "facts";
+import "alarms";
+import "stats";
+import "spotify";
 import "moodmap";
 import "musicbrainz";
 import "pictures";
@@ -239,6 +242,124 @@ pub fn leave(host: str) -> bool requires private_ip(host) uses Net {
     return send(host, Service.Transport, "BecomeCoordinatorOfStandaloneGroup", zero());
 }
 
+// --- alarms ---
+
+// Every alarm the household has (any speaker answers for all of them), earliest first.
+pub fn alarms(host: str) -> List[Alarm] requires private_ip(host) uses Net timeout 4 {
+    let q = soap_request(host, Service.Alarms, "ListAlarms", "");
+    let r = http_request(q.method, q.url, q.headers, q.body);
+    if not r.ok { return list(Alarm); }
+    return parse_alarms(r.body);
+}
+
+// Saves an alarm: a new one when id is "", else the one with that id. time is H:MM; days are seven 0/1
+// marks, Sunday first. The rest (its music, how it plays) is kept as it was, or the Sonos chime for a new one.
+pub fn save_alarm(host: str, id: str, time: str, days: str, room: str, volume: i64, enabled: bool) -> bool
+  requires private_ip(host) and starts_with(room, "RINCON_") and volume >= 0 and volume <= 100
+  uses Net timeout 4
+{
+    let start = alarm_time(time);
+    if start.len == 0 { return false; }
+    var a = Alarm { id: "", time: time, days: "DAILY", enabled: true, room: room, uri: "x-rincon-buzzer:0", meta: "",
+                    music: "", mode: "NORMAL", volume: volume, linked: false, duration: "02:00:00", };
+    if id.len > 0 {
+        var found = false;
+        for x in alarms(host) {
+            if x.id == id { a = x; found = true; }
+        }
+        if not found { return false; }
+    }
+    a.days = alarm_recurrence(days);
+    a.room = room;
+    a.volume = volume;
+    a.enabled = enabled;
+    if id.len > 0 { return send(host, Service.Alarms, "UpdateAlarm", alarm_args(a, start)); }
+    return send(host, Service.Alarms, "CreateAlarm", alarm_args(a, start));
+}
+
+pub fn remove_alarm(host: str, id: str) -> bool requires private_ip(host) and id.len > 0 uses Net timeout 4 {
+    return send(host, Service.Alarms, "DestroyAlarm", arg("ID", id));
+}
+
+// --- playing songs on a speaker, through Spotify ---
+
+// Whether a Spotify developer key (Client ID and secret, from developer.spotify.com) is kept in the keychain.
+pub fn spotify_connected() -> bool uses Secret {
+    return has_secret("SPOTIFY_CLIENT_ID") and has_secret("SPOTIFY_CLIENT_SECRET");
+}
+
+pub fn connect_spotify(id: str, secret_text: str) -> bool uses Secret
+  requires id.trim().len > 0 and secret_text.trim().len > 0
+{
+    return keychain_set("SPOTIFY_CLIENT_ID", id.trim()) and keychain_set("SPOTIFY_CLIENT_SECRET", secret_text.trim());
+}
+
+pub fn disconnect_spotify() -> bool uses Secret {
+    keychain_delete("SPOTIFY_CLIENT_ID");
+    return keychain_delete("SPOTIFY_CLIENT_SECRET");
+}
+
+// A short-lived Spotify token for searching; "" if the key is missing or Spotify says no.
+fn spotify_token() -> str uses Secret, Net("accounts.spotify.com") timeout 8 {
+    if not spotify_connected() { return ""; }
+    let id = secret("SPOTIFY_CLIENT_ID", "accounts.spotify.com");
+    let key = secret("SPOTIFY_CLIENT_SECRET", "accounts.spotify.com");
+    let r = http_request("POST", "https://accounts.spotify.com/api/token",
+                         list_of([f"Authorization: Basic {id}:{key}", "Content-Type: application/x-www-form-urlencoded"]),
+                         "grant_type=client_credentials");
+    if not r.ok { return ""; }
+    return json_str(r.body, "access_token", "");
+}
+
+pub struct Played { queued: i64, missing: i64, error: str, }
+
+// Plays songs (a JSON list of {title, artist}) on the group led by coordinator (whose address is host), in place
+// of its queue: each is found on Spotify and played through the household's own Spotify account on Sonos.
+pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
+  requires private_ip(host) and starts_with(coordinator, "RINCON_")
+  uses Secret, Net timeout 20
+{
+    let token = spotify_token();
+    if token.len == 0 { return Played { queued: 0, missing: 0, error: "Add your Spotify key in Settings first", }; }
+    let n = json_len(songs, "");
+    var asks = list(HttpRequest);
+    for i in 0..n {
+        asks.push(HttpRequest { method: "GET", url: spotify_search_url(json_str(songs, f"{i}.title", ""), json_str(songs, f"{i}.artist", "")),
+                                headers: list_of([f"Authorization: Bearer {token}"]), body: "", });
+    }
+    let found = http_all(asks);
+    // Spotify's account number on this Sonos, from a Spotify address it already knows
+    var sn = spotify_sn(browse(host, "FV:2"));
+    if sn.len == 0 { sn = spotify_sn(browse(host, "Q:0")); }
+    if sn.len == 0 { sn = "1"; }
+    send(host, Service.Transport, "RemoveAllTracksFromQueue", zero());
+    var queued = 0;
+    var missing = 0;
+    for i in 0..n {
+        let artist = json_str(songs, f"{i}.artist", "");
+        var id = "";
+        if found[i].ok { id = spotify_pick(found[i].body, artist); }
+        if id.len == 0 {
+            missing += 1;
+        } else {
+            let add = f"{zero()}{arg("EnqueuedURI", spotify_uri(id, sn))}{arg("EnqueuedURIMetaData", spotify_meta(id, json_str(songs, f"{i}.title", ""), artist))}<DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued><EnqueueAsNext>0</EnqueueAsNext>";
+            if send(host, Service.Transport, "AddURIToQueue", add) { queued += 1; } else { missing += 1; }
+        }
+    }
+    if queued == 0 { return Played { queued: 0, missing: missing, error: "None of these are on Spotify, or Sonos has no Spotify account", }; }
+    send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f"x-rincon-queue:{coordinator}#0")}<CurrentURIMetaData></CurrentURIMetaData>");
+    send(host, Service.Transport, "Seek", f"{zero()}<Unit>TRACK_NR</Unit><Target>1</Target>");
+    send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
+    return Played { queued: queued, missing: missing, error: "", };
+}
+
+fn browse(host: str, id: str) -> str uses Net timeout 3 {
+    let q = soap_request(host, Service.Content, "Browse", f"<ObjectID>{id}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>0</StartingIndex><RequestedCount>100</RequestedCount><SortCriteria></SortCriteria>");
+    let r = http_request(q.method, q.url, q.headers, q.body);
+    if not r.ok { return ""; }
+    return r.body;
+}
+
 // --- favourites ---
 
 fn browse_favorites(host: str) -> List[Favorite] uses Net timeout 3 {
@@ -310,6 +431,7 @@ fn songs_file() -> str uses Env, Alloc { return f"{config_dir()}/songs.csv"; }
 fn heard_file() -> str uses Env, Alloc { return f"{config_dir()}/heard.csv"; }
 fn settings_file() -> str uses Env, Alloc { return f"{config_dir()}/model.txt"; }
 fn facts_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.facts.json"; }
+fn aura_file() -> str uses Env, Alloc { return f"{config_dir()}/aura.txt"; }
 fn service_file() -> str uses Env, Alloc { return f"{config_dir()}/service.txt"; }
 fn notes_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.md"; }
 fn pictures_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/pictures/{key}.json"; }
@@ -453,6 +575,9 @@ pub fn history(query: str, limit: i64) -> List[Play] uses Env, Fs(read)
 {
     return plays_newest(plays(), query, limit);
 }
+
+// What you have listened to, from the heard log.
+pub fn listening_stats() -> Stats uses Env, Fs(read), Clock { return stats_of(plays(), today_utc()); }
 
 // Takes one play out of the log.
 pub fn forget_play(at: str, title: str, rooms: str) -> bool uses Env, Fs {
@@ -707,6 +832,20 @@ fn song_facts(title: str, artist: str) -> str uses Env, Fs, Net("api.deezer.com"
     return facts;
 }
 
+// A kept card made before cards carried Deezer's facts, with them added and kept; the card as it is if it has
+// them already, Deezer has nothing, or there is no card.
+pub fn card_facts(title: str, artist: str) -> str uses Env, Fs, Net("api.deezer.com") timeout 12
+  requires title.len > 0
+{
+    let card = kept_card(title, artist);
+    if card.len == 0 or json_has(card, "facts") { return card; }
+    let full = card_with_facts(card, song_facts(title, artist));
+    if full == card { return card; }
+    write_file(card_file(track_key(title, artist)), full);
+    if file_exists(saved_card_file(title, artist)) { write_file(saved_card_file(title, artist), full); }
+    return full;
+}
+
 // The model's finished answer as a tidy card (see card_from), kept beside the track's notes and, for a saved
 // song, with the list; "" if the answer was not a card.
 pub fn keep_card(title: str, artist: str, answer: str) -> str uses Env, Fs
@@ -787,6 +926,28 @@ fn service_from(text: str) -> str uses Alloc
     let t = text.trim();
     if t == "spotify" or t == "apple" { return t; }
     return "both";
+}
+
+// The aura's strength, 0 (off) to 100; 40 until it is set.
+fn aura_from(text: str) -> i64
+  example aura_from("") == 40
+  example aura_from("0") == 0
+  example aura_from("250") == 100
+{
+    if not is_i64(text.trim()) { return 40; }
+    let n = parse_i64(text.trim(), 40);
+    if n < 0 { return 0; }
+    if n > 100 { return 100; }
+    return n;
+}
+
+pub fn aura_strength() -> i64 uses Env, Fs(read) { return aura_from(try_read_file(aura_file(), "")); }
+
+pub fn set_aura_strength(n: i64) -> i64 uses Env, Fs {
+    let s = aura_from(f"{n}");
+    make_dir(config_dir());
+    write_file(aura_file(), f"{s}");
+    return s;
 }
 
 pub fn music_service() -> str uses Env, Fs(read) {
@@ -982,6 +1143,8 @@ pub fn clear(what: str) -> Kept uses Env, Fs, Secret
         keychain_delete("OPENAI_API_KEY");
         keychain_delete("ANTHROPIC_API_KEY");
         keychain_delete("OLLAMA_API_KEY");
+        keychain_delete("SPOTIFY_CLIENT_ID");
+        keychain_delete("SPOTIFY_CLIENT_SECRET");
         remove_file(settings_file());
     }
     return kept();

@@ -509,7 +509,9 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .measured small { font-size: 10px; opacity: .4; margin-left: 2px; }
 
 /* the aura behind the cover (vu.js) */
-.aura { position: absolute; left: -45%; top: -45%; width: 190%; height: 190%; pointer-events: none; z-index: -1; }
+.aura { position: absolute; left: -16%; top: -16%; width: 132%; height: 132%; pointer-events: none; z-index: -1; }
+.aura[hidden] { display: none; }
+.now .info { position: relative; z-index: 1; }   /* the controls sit above the aura, never under it */
 .cover-stack { isolation: isolate; }
 
 /* the service playing, after the room names: small and quiet */
@@ -527,3 +529,38 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .news .pill { padding: 4px 12px; }
 .news-later { font-size: 12px; opacity: .55; padding: 4px 8px; }
 .news-later:hover { opacity: .9; }
+
+/* your listening */
+.stats { max-width: 760px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 40px; }
+.stat-block h3 { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .45; margin: 26px 0 10px; }
+.stat-block:nth-child(-n+2) { grid-column: 1 / -1; }
+.bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; }
+.bar { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.bar i { display: block; width: 100%; min-height: 2px; border-radius: 3px 3px 1px 1px; background: var(--accent); opacity: .75; transition: opacity .2s; }
+.bar:hover i { opacity: 1; }
+.rank { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 6px 0; font-size: 13px; }
+.rank span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank b { font-weight: 500; opacity: .55; font-variant-numeric: tabular-nums; }
+.rank i { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--accent); opacity: .45; }
+
+/* alarms */
+.alarm-list { max-width: 760px; margin-top: 18px; display: grid; gap: 10px; }
+.alarm { display: grid; grid-template-columns: auto auto 1fr; grid-template-areas: "time on days" "room vol vol" "music music del";
+  gap: 12px 18px; align-items: center; padding: 16px 18px; border-radius: 14px; background: rgba(var(--on), .05); transition: opacity .2s; }
+.alarm.off > :not(.alarm-on):not(.alarm-del) { opacity: .45; }
+.alarm input[type=time] { grid-area: time; font: inherit; font-size: 28px; font-weight: 300; font-variant-numeric: tabular-nums; background: none; border: 0; color: inherit; }
+.alarm input[type=time]::-webkit-calendar-picker-indicator { filter: invert(1); opacity: .4; }
+.alarm-on { grid-area: on; width: 34px; height: 20px; border-radius: 10px; background: rgba(var(--on), .18); position: relative; transition: background .2s; }
+.alarm-on::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
+.alarm-on[aria-checked=true] { background: var(--accent); }
+.alarm-on[aria-checked=true]::after { transform: translateX(14px); }
+.alarm-days { grid-area: days; display: flex; gap: 4px; justify-content: flex-end; }
+.alarm-days button { width: 26px; height: 26px; border-radius: 50%; font-size: 11px; font-weight: 600; opacity: .45; }
+.alarm-days button[aria-pressed=true] { opacity: 1; background: rgba(var(--on), .14); }
+.alarm select { grid-area: room; font: inherit; font-size: 13px; color: inherit; background: rgba(var(--on), .08); border: 0; border-radius: 8px; padding: 5px 8px; }
+.alarm-vol { grid-area: vol; display: grid; grid-template-columns: 1fr 26px; gap: 10px; align-items: center; font-size: 11px; }
+.alarm-vol b { font-weight: 500; opacity: .7; text-align: right; font-variant-numeric: tabular-nums; }
+.alarm-music { grid-area: music; font-size: 12px; opacity: .5; }
+.alarm-del { grid-area: del; justify-self: end; font-size: 12px; opacity: .45; }
+.alarm-del:hover { opacity: .9; }
+.alarm-del[data-sure="1"] { opacity: 1; color: #ff8a80; }

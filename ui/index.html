@@ -19,6 +19,8 @@
   <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
   <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.53 2.3a.53.53 0 0 1 .95 0l2.31 4.68a2.12 2.12 0 0 0 1.6 1.16l5.16.76a.53.53 0 0 1 .3.9l-3.74 3.64a2.12 2.12 0 0 0-.61 1.88l.88 5.14a.53.53 0 0 1-.77.56l-4.62-2.43a2.12 2.12 0 0 0-1.97 0L6.4 21.01a.53.53 0 0 1-.77-.56l.88-5.14a2.12 2.12 0 0 0-.61-1.88L2.16 9.8a.53.53 0 0 1 .29-.9l5.17-.76a2.12 2.12 0 0 0 1.6-1.16z"/></symbol>
+  <symbol id="i-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5l3-2.5M20 5l-3-2.5"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/></symbol>
   <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><circle cx="8" cy="14" r="1.2"/><circle cx="12" cy="8" r="1.2"/><circle cx="16" cy="12" r="1.2"/><circle cx="19" cy="5" r="1.2"/></symbol>
   <symbol id="i-spotify" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.62.62 0 0 1-.86.2c-2.35-1.44-5.3-1.76-8.79-.96a.62.62 0 1 1-.28-1.22c3.81-.87 7.08-.5 9.72 1.12.3.18.39.57.21.86zm1.22-2.73a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 1 1-.45-1.49c3.63-1.1 8.15-.57 11.24 1.33.37.23.48.71.25 1.07zm.1-2.84C14.7 8.92 9.38 8.74 6.3 9.68a.94.94 0 1 1-.54-1.8c3.53-1.07 9.4-.86 13.1 1.34a.94.94 0 0 1-.96 1.61z"/></symbol>
   <symbol id="i-apple" viewBox="0 0 24 24"><path d="M18.5 3.1a1 1 0 0 0-1.2-1L9.8 3.7a1 1 0 0 0-.8 1v10.1a3.6 3.6 0 0 0-1.6-.4C5.5 14.4 4 15.7 4 17.3s1.5 2.9 3.4 2.9 3.4-1.3 3.4-2.9V8.6l5.9-1.3v5.6a3.6 3.6 0 0 0-1.6-.4c-1.9 0-3.4 1.3-3.4 2.9s1.5 2.9 3.4 2.9 3.4-1.3 3.4-2.9z"/></symbol>
@@ -33,6 +35,8 @@
     <button id="heard-open" aria-label="Heard" data-tip="Everything heard"><svg class="icon"><use href="#i-history"/></svg></button>
     <button id="saved-open" aria-label="Saved songs" data-tip="Saved songs"><svg class="icon"><use href="#i-bookmark"/></svg></button>
     <button id="moodmap-open" aria-label="Mood map" data-tip="Mood map"><svg class="icon"><use href="#i-map"/></svg></button>
+    <button id="stats-open" aria-label="Listening" data-tip="Your listening"><svg class="icon"><use href="#i-stats"/></svg></button>
+    <button id="alarms-open" aria-label="Alarms" data-tip="Alarms"><svg class="icon"><use href="#i-alarm"/></svg></button>
     <button id="library-open" aria-label="Favourites" data-tip="Sonos favourites"><svg class="icon"><use href="#i-star"/></svg></button>
     <button id="settings-open" aria-label="Settings" data-tip="Settings"><svg class="icon"><use href="#i-settings"/></svg></button>
   </nav>
@@ -111,6 +115,26 @@
   <div class="days" id="days"></div>
 </div>
 
+<div class="library" id="stats" data-vow-drag hidden>
+  <div class="library-head">
+    <h2>Your listening</h2>
+    <span id="stats-count"></span>
+    <button class="close" id="stats-close" aria-label="Close" data-tip="Close (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="stats" id="stats-body"></div>
+</div>
+
+<div class="library" id="alarms" data-vow-drag hidden>
+  <div class="library-head">
+    <h2>Alarms</h2>
+    <span id="alarms-count"></span>
+    <button id="alarm-add">New alarm</button>
+    <button class="close" id="alarms-close" aria-label="Close" data-tip="Close (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <p class="say" id="alarms-said" hidden></p>
+  <div class="alarm-list" id="alarm-list"></div>
+</div>
+
 <div class="library heard" id="heard" data-vow-drag hidden>
   <div class="library-head">
     <h2>Heard</h2>
@@ -126,6 +150,7 @@
     <h2>Playlist</h2>
     <span id="playlist-count"></span>
     <button id="playlist-again">New list</button>
+    <button id="playlist-play">Play these</button>
     <button id="playlist-csv">Export CSV</button>
     <button id="playlist-txt">Export text</button>
     <button class="close" id="playlist-close" aria-label="Close" data-tip="Close (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
@@ -156,6 +181,7 @@
       <button class="pill" id="mm-find">Find new songs here</button>
       <p class="writer" id="mm-by" hidden></p>
       <ol class="tracks" id="mm-picks"></ol>
+      <button class="pill" id="mm-play" hidden>Play these</button>
       <p class="hint-line">Places are the model's judgement of each song, not a measurement of the audio.</p>
     </aside>
   </div>
@@ -224,6 +250,25 @@
     <p class="say warn" id="ai-said" hidden></p>
   </section>
   <section class="group-set">
+    <h3>Aura</h3>
+    <p class="say">The glow behind the cover that moves with the music. Slide it to 0 to turn it off.</p>
+    <label class="level" data-vow-nodrag>
+      <span>Strength</span>
+      <input type="range" id="aura-strength" min="0" max="100" step="5" aria-label="Aura strength">
+      <b id="aura-strength-n"></b>
+    </label>
+  </section>
+  <section class="group-set">
+    <h3>Play songs on your speakers</h3>
+    <p class="say">To play a playlist or the mood map's picks on a speaker, Noson finds each song on Spotify. That needs a free Spotify developer key of your own: make an app at <a href="#" id="spotify-dash">developer.spotify.com</a> and paste its Client ID and secret here. Sonos plays them with the Spotify account it already has.</p>
+    <div id="spotify-key-row" class="row" data-vow-nodrag>
+      <input type="text" id="spotify-id" placeholder="Client ID" autocomplete="off" spellcheck="false">
+      <input type="password" id="spotify-secret" placeholder="Client secret" autocomplete="off" spellcheck="false">
+      <button class="pill" id="spotify-connect">Save</button>
+    </div>
+    <div id="spotify-keyed" class="row" data-vow-nodrag hidden><span class="ok">Spotify key ready</span><button class="pill" id="spotify-disconnect">Remove key</button></div>
+  </section>
+  <section class="group-set">
     <h3>Songs open in</h3>
     <p class="say">The icons beside each song open it here.</p>
     <div class="seg" id="music-service" role="radiogroup" data-vow-nodrag>
@@ -262,5 +307,6 @@
 <script src="moodmap.js"></script>
 <script src="eq.js"></script>
 <script src="vu.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

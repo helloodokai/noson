@@ -1,0 +1,60 @@
+import "upnp";
+
+// Playing songs on Sonos through Spotify: finding each song's Spotify id with the person's own Spotify developer
+// key, and the queue entry Sonos wants for it. Pure: main.vow does the asking and the queueing.
+
+pub fn spotify_search_url(title: str, artist: str) -> str uses Alloc
+  example spotify_search_url("Go!", "PSB") == "https://api.spotify.com/v1/search?type=track&limit=5&q=track%3AGo%21%20artist%3APSB"
+{
+    return f"https://api.spotify.com/v1/search?type=track&limit=5&q={url_encode(f"track:{title} artist:{artist}")}";
+}
+
+// The id of the best match in a search answer: the first whose artist is the one asked for, else the first; ""
+// if there are none.
+pub fn spotify_pick(answer: str, artist: str) -> str uses Alloc
+  example spotify_pick("{\"tracks\":{\"items\":[{\"id\":\"a1\",\"artists\":[{\"name\":\"Other\"}]},{\"id\":\"b2\",\"artists\":[{\"name\":\"PSB\"}]}]}}", "psb") == "b2"
+  example spotify_pick("{\"tracks\":{\"items\":[{\"id\":\"a1\",\"artists\":[{\"name\":\"Other\"}]}]}}", "PSB") == "a1"
+  example spotify_pick("{\"tracks\":{\"items\":[]}}", "PSB") == ""
+  example spotify_pick("not json", "PSB") == ""
+{
+    let n = json_len(answer, "tracks.items");
+    for i in 0..n {
+        if json_str(answer, f"tracks.items.{i}.artists.0.name", "").to_lower() == artist.trim().to_lower() {
+            return json_str(answer, f"tracks.items.{i}.id", "");
+        }
+    }
+    if n > 0 { return json_str(answer, "tracks.items.0.id", ""); }
+    return "";
+}
+
+// Spotify's account number on this household's Sonos (the sn in its track addresses), from any Spotify address
+// Sonos shows; "" if there is none to read.
+pub fn spotify_sn(xml: str) -> str uses Alloc
+  example spotify_sn("x-sonos-spotify:spotify%3atrack%3aX?sid=9&amp;flags=8232&amp;sn=3</res>") == "3"
+  example spotify_sn("x-sonos-spotify:spotify%3atrack%3aX?sid=9&flags=8224&sn=12\"") == "12"
+  example spotify_sn("x-sonosapi-hls:x?sid=325&sn=16") == ""
+{
+    let text = xml.replace("&amp;", "&");
+    let at = text.find("sid=9&");
+    if at < 0 { return ""; }
+    let rest = text[at..text.len];
+    let s = rest.find("sn=");
+    if s < 0 { return ""; }
+    var e = s + 3;
+    while e < rest.len and rest[e] >= 48u8 and rest[e] <= 57u8 { e += 1; }
+    return rest[s + 3..e];
+}
+
+pub fn spotify_uri(id: str, sn: str) -> str uses Alloc
+  example spotify_uri("abc", "3") == "x-sonos-spotify:spotify%3atrack%3aabc?sid=9&flags=8224&sn=3"
+{
+    return f"x-sonos-spotify:spotify%3atrack%3a{id}?sid=9&flags=8224&sn={sn}";
+}
+
+// The metadata Sonos wants with the address, naming the song and the Spotify account to play it with.
+pub fn spotify_meta(id: str, title: str, artist: str) -> str uses Alloc
+  example spotify_meta("abc", "Go & Run", "PSB").contains("<dc:title>Go &amp; Run</dc:title>")
+  example spotify_meta("abc", "Go", "PSB").contains("SA_RINCON2311_X_#Svc2311-0-Token")
+{
+    return f"<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\"><item id=\"00032020spotify%3atrack%3a{id}\" restricted=\"true\"><dc:title>{xml_escape(title)}</dc:title><dc:creator>{xml_escape(artist)}</dc:creator><upnp:class>object.item.audioItem.musicTrack</upnp:class><desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">SA_RINCON2311_X_#Svc2311-0-Token</desc></item></DIDL-Lite>";
+}

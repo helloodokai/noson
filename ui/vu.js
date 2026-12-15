@@ -20,7 +20,8 @@ async function vuTrack(t) {
   vu.key = key;
   Object.assign(vu, { bpm: 100, energy: 5, dance: 5, colour: "" });
   if (!t.title) return;
-  const text = await vow.kept_card(t.title, t.artist).catch(() => "");
+  let text = await vow.kept_card(t.title, t.artist).catch(() => "");
+  if (text && !text.includes('"facts"')) text = await vow.card_facts(t.title, t.artist).catch(() => text);
   if (key !== vu.key || !text) return;
   try {
     const k = JSON.parse(text);
@@ -54,45 +55,64 @@ function auraRadius(a, base, swell, t, seed, lean) {
   return base * (1 + waves * 0.7 + swell * 0.18 + lean * Math.cos(a) * 0.08);
 }
 
+// How strong the aura is, from Settings: 0 (off) to 1
+let auraStrength = 0.4;
+function showAuraStrength() {
+  $("aura-strength").value = Math.round(auraStrength * 100);
+  $("aura-strength-n").textContent = auraStrength ? `${Math.round(auraStrength * 100)}` : "Off";
+  fill($("aura-strength"));
+  $("aura").hidden = !auraStrength;
+}
+vow.aura_strength().then(n => { auraStrength = n / 100; showAuraStrength(); }).catch(() => {});
+$("aura-strength").oninput = () => {
+  auraStrength = Number($("aura-strength").value) / 100;
+  showAuraStrength();
+  vow.set_aura_strength(Math.round(auraStrength * 100)).catch(() => {});
+};
+
+// The canvas reaches a little past the cover on every side (see .aura); the shapes, with their blur, are kept
+// inside it, so nothing is ever cut off at its edge. The blur is the canvas's own CSS filter, which every
+// web view draws (a canvas context's filter is not drawn everywhere).
 function drawAura(canvas, needles, t) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== w) { canvas.width = w; canvas.height = h; }     // soft shapes need no more pixels than this
+  if (canvas.width !== w) {
+    canvas.width = w; canvas.height = h;
+    canvas.style.filter = `blur(${Math.round(w * 0.02)}px)`;
+  }
   const c = canvas.getContext("2d");
   c.clearRect(0, 0, w, h);
+  if (!auraStrength) return;
   const css = getComputedStyle(document.documentElement);
   const accent = css.getPropertyValue("--accent").trim() || "#fff";
   const colours = [vu.colour || accent, accent, vu.colour || accent];
   const level = (needles[0] + needles[1]) / 2, lean = needles[1] - needles[0];
-  const cx = w / 2, cy = h / 2, base = Math.min(w, h) * 0.42;   // just past the cover's corners
-  c.filter = `blur(${Math.round(base * 0.12)}px)`;
-  c.globalCompositeOperation = "lighter";
+  const cx = w / 2, cy = h / 2;
+  const room = Math.min(w, h) / 2 - w * 0.02 * 2.5;                 // the most the shape may reach, blur and all
+  const base = Math.min(w, h) * 0.38;                                // the cover's own edge: the beat pushes it out from there
   colours.forEach((colour, k) => {
     c.beginPath();
     for (let i = 0; i <= 72; i++) {
       const a = (i / 72) * Math.PI * 2;
-      const r = auraRadius(a, base * (1 + k * 0.06), level * (1 - k * 0.25), t + k * 1.7, k * 2.3, lean);
+      const r = Math.min(room, auraRadius(a, base * (1 - k * 0.05), level * auraStrength * (1 - k * 0.25), t + k * 1.7, k * 2.3, lean));
       const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
       if (i) c.lineTo(x, y); else c.moveTo(x, y);
     }
-    c.globalAlpha = 0.14 + level * 0.3 - k * 0.03;
+    c.globalAlpha = (0.12 + level * 0.3) * auraStrength * (1 - k * 0.2);
     c.fillStyle = colour;
     c.fill();
   });
-  // ripples sent out on the strong beats, fading as they go
-  c.filter = "none";
-  c.globalCompositeOperation = "source-over";
   for (const r of vu.ripples) {
     const age = (t - r.born) / 1.6;
     c.beginPath();
     for (let i = 0; i <= 72; i++) {
       const a = (i / 72) * Math.PI * 2;
-      const rr = auraRadius(a, base * (1.02 + age * 0.55), 0, r.born, r.seed, 0);
+      const rr = Math.min(room, auraRadius(a, base * (0.95 + age * 0.3), 0, r.born, r.seed, 0));
       const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
       if (i) c.lineTo(x, y); else c.moveTo(x, y);
     }
-    c.globalAlpha = Math.max(0, (1 - age) * (1 - age) * 0.35 * r.strength);
+    c.globalAlpha = Math.max(0, (1 - age) * (1 - age) * 0.5 * r.strength * auraStrength);
     c.strokeStyle = vu.colour || accent;
-    c.lineWidth = 0.8;
+    c.lineWidth = 2;
     c.stroke();
   }
   c.globalAlpha = 1;
@@ -102,7 +122,7 @@ const stillVu = matchMedia("(prefers-reduced-motion: reduce)");
 function tickVu(now) {
   requestAnimationFrame(tickVu);
   const canvas = $("aura");
-  if (!canvas || document.hidden || now - vu.last < 33) return;   // about 30 frames a second is plenty
+  if (!canvas || !auraStrength || document.hidden || now - vu.last < 33) return;   // about 30 frames a second is plenty
   const dt = Math.min(0.1, (now - (vu.last || now)) / 1000);
   vu.last = now;
   const t = now / 1000;

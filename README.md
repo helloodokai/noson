@@ -16,6 +16,10 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Menu bar player**: play, skip and volume without opening the window.
 - **Favourites**: your Sonos favourites, one click to play.
 - **Open in Spotify or Apple Music**: every song in Heard, Saved, playlists and the mood map has a small icon that opens it in the Spotify or Music app (Apple Music at the song itself), or on the web when the app isn't installed. Pick Spotify, Apple Music or both in Settings.
+- **Play these**: a playlist or the mood map's picks play on the room on screen, through the Spotify account your Sonos already has. Noson finds each song with a free Spotify developer key of your own (Settings), kept in the system keychain.
+- **Alarms**: see, change, add and delete your Sonos alarms: time, days, room, volume, on or off. The Sonos app sees the same alarms.
+- **Your listening**: plays over the last two weeks and through the day, and your top artists, songs, rooms and sources, from what Noson has heard.
+- **Aura strength**: Settings sets how strong the glow behind the cover is, or turns it off.
 - **Updates**: Noson checks GitHub for a new version once a day and says so with a small note at the top (and a system notification, once). Update installs it; Later skips that version.
 - **Where it's from**: the service playing (Spotify, Apple Music, TuneIn, AirPlay and others) shows quietly beside the room names.
 - **Aura**: a soft glow in the song's colours breathes behind the cover, swelling on the beat. Sonos doesn't share the sound itself, so it's an impression made from the song's tempo, energy and the room's volume, not a measurement.
