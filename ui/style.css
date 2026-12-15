@@ -516,3 +516,14 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .where .via { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; padding-left: 10px; opacity: .55;
   box-shadow: inset 1px 0 0 rgba(var(--on), .2); text-transform: none; letter-spacing: .01em; }
 .where .via svg { width: 10px; height: 10px; fill: currentColor; }
+
+/* news of a new version: a small note at the top, out of the way */
+.news { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 10px;
+  padding: 6px 8px 6px 14px; border-radius: 999px; font-size: 12px; animation: rise .4s var(--ease) both;
+  background: color-mix(in srgb, var(--base) 82%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(var(--on), .1); }
+.news[hidden] { display: none; }
+.news-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.news .pill { padding: 4px 12px; }
+.news-later { font-size: 12px; opacity: .55; padding: 4px 8px; }
+.news-later:hover { opacity: .9; }

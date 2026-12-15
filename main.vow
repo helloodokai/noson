@@ -858,6 +858,47 @@ pub fn check_update() -> Update uses Net("api.github.com") timeout 10 {
     return Update { current: version(), latest: tag, newer: is_newer(version(), tag), error: "", };
 }
 
+fn update_file() -> str uses Env, Alloc { return f"{config_dir()}/update.txt"; }
+
+pub struct UpdateNews { latest: str, tell: bool, }
+
+// Asks GitHub at most once a day by itself; otherwise answers from what it heard last. tell is true when there is
+// a newer version you have not skipped. The first time it hears of a version it also says so to the system's
+// notifications (Mac and Linux), once.
+pub fn update_news() -> UpdateNews uses Env, Fs, Proc, Clock, Net("api.github.com") timeout 10 {
+    var m = update_memory(try_read_file(update_file(), ""));
+    let today = today_utc();
+    if m.day != today {
+        let u = check_update();
+        if u.error.len == 0 { m.latest = u.latest; }
+        m.day = today;
+    }
+    let tell = worth_telling(version(), m.latest, m.skipped);
+    if tell and m.told != m.latest {
+        m.told = m.latest;
+        notify("Noson", f"Version {m.latest} is out. Open Noson to update.");
+    }
+    make_dir(config_dir());
+    write_file(update_file(), update_memory_text(m));
+    return UpdateNews { latest: m.latest, tell: tell, };
+}
+
+// Not this version, thanks: it is not mentioned again (a later one will be).
+pub fn skip_update(tag: str) -> bool uses Env, Fs {
+    var m = update_memory(try_read_file(update_file(), ""));
+    m.skipped = tag;
+    make_dir(config_dir());
+    write_file(update_file(), update_memory_text(m));
+    return true;
+}
+
+// A system notification, where there is a plain way to send one: osascript on a Mac, notify-send on Linux.
+fn notify(title: str, text: str) uses Env, Proc {
+    if env("OS", "") == "Windows_NT" { return; }
+    let script = f"display notification {json_quote(text)} with title {json_quote(title)}";
+    run(f"(command -v osascript >/dev/null && osascript -e {shell_quote(script)}) || (command -v notify-send >/dev/null && notify-send {shell_quote(title)} {shell_quote(text)}) || true");
+}
+
 // Runs the install line in the background, as its own process: it fetches the latest release and puts it in
 // place of this one, keeping everything saved. On a Mac it quits Noson and opens the new one.
 pub fn install_update() -> bool uses Env, Proc {

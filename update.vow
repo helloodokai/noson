@@ -1,7 +1,7 @@
 // Noson's own version, and whether a release on GitHub is newer. Pure.
 
 // The version of this build; the release workflow checks that the tag matches it.
-pub fn version() -> str uses Alloc { return "1.5.0"; }
+pub fn version() -> str uses Alloc { return "1.5.1"; }
 
 // GitHub's record of the latest release.
 pub fn releases_url() -> str uses Alloc { return "https://api.github.com/repos/helloodokai/noson/releases/latest"; }
@@ -57,4 +57,39 @@ pub fn release_tag(answer: str) -> str uses Alloc
   example release_tag("") == ""
 {
     return json_str(answer, "tag_name", "");
+}
+
+// --- checking by itself, once a day ---
+
+// What the app remembers about updates, one line: the day it last asked GitHub, the latest version it heard
+// of, the version you chose to skip, and the version it last told the system about. "2026-12-15|1.6.0||1.6.0"
+pub struct UpdateMemory { day: str, latest: str, skipped: str, told: str, }
+
+pub fn update_memory(text: str) -> UpdateMemory uses Alloc
+  example update_memory("2026-12-15|1.6.0|1.5.9|1.6.0").skipped == "1.5.9"
+  example update_memory("").day == ""
+  example update_memory("2026-12-15").latest == ""
+{
+    let p = text.trim().split("|");
+    var f = list(str);
+    for i in 0..4 {
+        if i < p.len { f.push(p[i].trim()); } else { f.push(""); }
+    }
+    return UpdateMemory { day: f[0], latest: f[1], skipped: f[2], told: f[3], };
+}
+
+pub fn update_memory_text(m: UpdateMemory) -> str uses Alloc
+  example update_memory_text(update_memory("a|b|c|d")) == "a|b|c|d"
+{
+    return f"{m.day}|{m.latest}|{m.skipped}|{m.told}";
+}
+
+// Whether to show the news of a version: it is newer than this build and you have not skipped it.
+pub fn worth_telling(current: str, latest: str, skipped: str) -> bool uses Alloc
+  example worth_telling("1.5.0", "1.6.0", "") == true
+  example worth_telling("1.5.0", "1.6.0", "1.6.0") == false
+  example worth_telling("1.6.0", "1.6.0", "") == false
+  example worth_telling("1.5.0", "", "") == false
+{
+    return latest.len > 0 and latest != skipped and is_newer(current, latest);
 }

@@ -453,6 +453,27 @@ $("update-check").onclick = async () => {
   updateSaid(`Noson ${u.latest} is out. Your saved songs, notes and settings stay as they are.`);
 };
 
+// News of a new version, checked by itself: once a day at most (Vow remembers), first a little after starting
+// so it never slows the start, then every few hours for an app left open. "Later" skips that version.
+async function updateNews() {
+  const n = await vow.update_news().catch(() => null);
+  const box = $("news");
+  if (!n || !n.tell) { box.hidden = true; return; }
+  $("news-text").textContent = `Noson ${n.latest} is out`;
+  box.dataset.latest = n.latest;
+  box.hidden = false;
+}
+$("news-update").onclick = async () => {
+  const ok = await vow.install_update().catch(() => false);
+  $("news-text").textContent = ok ? "Updating… Noson will reopen when it's done" : "Get it from the website";
+  for (const id of ["news-update", "news-later"]) $(id).hidden = true;
+  if (!ok) vow.open_link("https://helloodokai.github.io/noson/").catch(() => {});
+  setTimeout(() => { $("news").hidden = true; }, 6000);
+};
+$("news-later").onclick = () => { vow.skip_update($("news").dataset.latest).catch(() => {}); $("news").hidden = true; };
+setTimeout(updateNews, 15000);
+setInterval(updateNews, 6 * 3600 * 1000);
+
 $("sponsor").onclick = () => vow.open_link(SPONSOR);
 $("kofi").onclick = () => vow.open_link(KOFI);
 
