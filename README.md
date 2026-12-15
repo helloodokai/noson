@@ -1,0 +1,74 @@
+<p align="center"><img src="icon.png" width="128" alt="Noson"></p>
+
+<h1 align="center">Noson</h1>
+
+<p align="center">A small, fast controller for your Sonos speakers, for macOS and Linux.<br>
+An <a href="https://odokai.com">Odokai</a> app, written in <a href="https://github.com/helloodokai/vow">Vow</a>.</p>
+
+<p align="center"><a href="https://helloodokai.github.io/noson/">helloodokai.github.io/noson</a></p>
+
+---
+
+Noson finds the speakers on your network and lets you play, pause, skip, group rooms and turn them up,
+from a window or from the menu bar. No account, no sign-in, no cloud: it talks to the speakers directly.
+
+- **Now playing**: album art, the room or group, volume for each room, drag rooms together to group them.
+- **Menu bar player**: play, skip and volume without opening the window.
+- **Favourites**: your Sonos favourites, one click to play.
+- **Saved songs**: keep what you like with its album art and notes; export as CSV or text.
+- **Heard**: a log of everything that played, to go back to.
+- **Notes** (optional): a model you choose (OpenAI, Anthropic, or Ollama on your own machine) writes
+  about the track as it plays, with sources and pictures of the artist. You can pause it at any time.
+- **Playlist** (optional): ask the same model for 20 songs that follow the one playing, then export them
+  for Spotify or Apple Music.
+
+Everything stays on your computer, and Settings can clear any of it. Keys you type are kept in the
+system keychain.
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/helloodokai/noson/main/install.sh | sh
+```
+
+On a Mac with Apple silicon this puts `Noson.app` in Applications and opens it. On Linux (x86_64) it
+installs to `~/.local/share/noson`, adds Noson to your apps menu and a `noson` command; the window opens
+in Chrome, Edge or Chromium as an app window, or in your browser. On other machines the installer builds
+Noson with Vow, which needs a C compiler and python3. Run the same line again to update, or use Check for updates in Settings.
+
+To remove it: delete `Noson.app` (macOS) or `~/.local/share/noson`, `~/.local/bin/noson` and
+`~/.local/share/applications/noson.desktop` (Linux). Your saved things are in `~/.config/noson` and
+`~/.cache/noson`.
+
+Noson checks GitHub for a newer release from Settings, and updates itself with one more click.
+
+## Support Noson
+
+Noson is free. If it's earned a place in your menu bar, you can [sponsor it on GitHub](https://github.com/sponsors/helloodokai) or [buy us a coffee on Ko-fi](https://ko-fi.com/helloodokai).
+Both are in Settings too.
+
+## Build it yourself
+
+Noson is a [Vow](https://github.com/helloodokai/vow) program: `main.vow` and its modules hold the app,
+`ui/` holds the page it shows. With Vow at the version in `VOW_REF`:
+
+```sh
+vowc test main.vow                 # every example in the code
+vowc run main.vow --app            # run it
+vowc build main.vow --app --release -o Noson.app
+```
+
+`vowc review *.vow` prints what every function is allowed to do: which hosts it may reach, which files
+it may touch, where a model is used.
+
+Releases are built by GitHub Actions when a `v*` tag is pushed.
+
+## Privacy
+
+Noson talks to your speakers on the local network. It only reaches the internet for album art,
+Wikipedia pictures of the artist, Apple's music search (album covers for saved songs) and, if you turn
+them on, the model and web search you choose. It has no analytics.
+
+---
+
+Noson is not made by or affiliated with Sonos, Inc. Sonos is a trademark of Sonos, Inc.

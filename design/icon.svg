@@ -1,0 +1,6 @@
+<!-- Noson: a speaker, drawn flat: cream tile, black cabinet, orange tweeter and woofer. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><filter id="s" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".28"/></filter></defs><rect x="100" y="100" width="824" height="824" rx="186" fill="#F2ECE1" filter="url(#s)"/><g transform="translate(512 0) scale(1) translate(-512 0)">
+<rect x="318" y="196" width="388" height="632" rx="84" fill="#151515"/>
+<circle cx="512" cy="338" r="70" fill="#FF6A2A"/><circle cx="512" cy="338" r="44" fill="#151515"/><circle cx="512" cy="338" r="20" fill="#FF6A2A"/>
+<circle cx="512" cy="606" r="146" fill="#FF6A2A"/><circle cx="512" cy="606" r="118" fill="#151515"/><circle cx="512" cy="606" r="96" fill="#FF6A2A"/><circle cx="512" cy="606" r="44" fill="#151515"/>
+</g></svg>

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Noson</title>
+<meta name="color-scheme" content="dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="vow-window" content="titlebar=hidden; min=360x640">
+<meta name="vow-menubar" content="icon=menubar.png; template=no; page=menubar.html; size=320x330">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6c0 .85.93 1.37 1.65.92l10.6-6.8a1.08 1.08 0 0 0 0-1.84L9.65 4.28C8.93 3.83 8 4.35 8 5.2z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.2" height="15" rx="1.4"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M4.5 6.1v11.8c0 .8.88 1.29 1.56.86l9.1-5.9a1.02 1.02 0 0 0 0-1.72L6.06 5.24C5.38 4.8 4.5 5.3 4.5 6.1z"/><rect x="17" y="5" width="2.6" height="14" rx="1.3"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><g transform="matrix(-1 0 0 1 24 0)"><path d="M4.5 6.1v11.8c0 .8.88 1.29 1.56.86l9.1-5.9a1.02 1.02 0 0 0 0-1.72L6.06 5.24C5.38 4.8 4.5 5.3 4.5 6.1z"/><rect x="17" y="5" width="2.6" height="14" rx="1.3"/></g></symbol>
+  <!-- Lucide icons (ISC licence, lucide.dev) -->
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.53 2.3a.53.53 0 0 1 .95 0l2.31 4.68a2.12 2.12 0 0 0 1.6 1.16l5.16.76a.53.53 0 0 1 .3.9l-3.74 3.64a2.12 2.12 0 0 0-.61 1.88l.88 5.14a.53.53 0 0 1-.77.56l-4.62-2.43a2.12 2.12 0 0 0-1.97 0L6.4 21.01a.53.53 0 0 1-.77-.56l.88-5.14a2.12 2.12 0 0 0-.61-1.88L2.16 9.8a.53.53 0 0 1 .29-.9l5.17-.76a2.12 2.12 0 0 0 1.6-1.16z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+
+<div class="stage" id="stage" data-vow-drag hidden>
+  <nav class="top">
+    <button id="heard-open" aria-label="Heard" data-tip="Everything heard"><svg class="icon"><use href="#i-history"/></svg></button>
+    <button id="saved-open" aria-label="Saved songs" data-tip="Saved songs"><svg class="icon"><use href="#i-bookmark"/></svg></button>
+    <button id="library-open" aria-label="Favourites" data-tip="Sonos favourites"><svg class="icon"><use href="#i-star"/></svg></button>
+    <button id="settings-open" aria-label="Settings" data-tip="Settings"><svg class="icon"><use href="#i-settings"/></svg></button>
+  </nav>
+
+  <section class="now">
+    <figure class="cover-stack">
+      <div class="art" id="art"></div>
+      <div class="reflection" id="reflection" aria-hidden="true"></div>
+    </figure>
+    <div class="info">
+      <div class="where" id="where"></div>
+      <h1 id="title"></h1>
+      <p class="artist" id="artist"></p>
+      <p class="album" id="album"></p>
+      <div class="pills">
+        <button class="keep" id="keep">Save song</button>
+        <button class="pill" id="notes-open">Notes</button>
+        <button class="pill" id="playlist-open">Playlist</button>
+      </div>
+
+      <div class="time" id="time" data-vow-nodrag>
+        <div class="line" id="line"><i id="done"></i></div>
+        <span id="pos"></span><span id="left"></span>
+      </div>
+
+      <div class="controls">
+        <button class="skip" id="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+        <button class="play" id="toggle" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+        <button class="skip" id="next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+        <span class="modes">
+          <button class="mode" id="shuffle" aria-pressed="false">Shuffle</button>
+          <button class="mode" id="repeat" aria-pressed="false">Repeat</button>
+        </span>
+      </div>
+
+      <label class="level">
+        <span>Volume</span>
+        <input type="range" id="gvol" min="0" max="100" aria-label="Group volume">
+        <b id="gvoln"></b>
+      </label>
+    </div>
+  </section>
+
+  <section class="house" aria-label="Rooms" data-vow-nodrag>
+    <div class="groups" id="groups"></div>
+    <div class="alone" id="alone">Drop here to play on its own</div>
+  </section>
+  <p class="hint">Drag a room up or down to set its volume, or onto another room to play together.</p>
+</div>
+
+<div class="library" id="library" data-vow-drag hidden>
+  <div class="library-head">
+    <h2>Favourites</h2>
+    <span id="library-target"></span>
+    <button id="library-close">Done</button>
+  </div>
+  <div class="tiles" id="tiles"></div>
+</div>
+
+<div class="library saved" id="saved" data-vow-drag hidden>
+  <div class="library-head">
+    <h2>Saved songs</h2>
+    <span id="saved-count"></span>
+    <button id="export-csv">Export CSV</button>
+    <button id="export-txt">Export text</button>
+    <button id="saved-close">Done</button>
+  </div>
+  <p class="exported" id="exported" hidden></p>
+  <div class="days" id="days"></div>
+</div>
+
+<div class="library heard" id="heard" data-vow-drag hidden>
+  <div class="library-head">
+    <h2>Heard</h2>
+    <span id="heard-count"></span>
+    <input type="search" id="heard-find" placeholder="Find a song, artist or album" data-vow-nodrag>
+    <button id="heard-close">Done</button>
+  </div>
+  <div class="days" id="heard-days"></div>
+</div>
+
+<div class="library saved playlist" id="playlist" data-vow-drag hidden>
+  <div class="library-head">
+    <h2>Playlist</h2>
+    <span id="playlist-count"></span>
+    <button id="playlist-again">New list</button>
+    <button id="playlist-csv">Export CSV</button>
+    <button id="playlist-txt">Export text</button>
+    <button id="playlist-close">Done</button>
+  </div>
+  <p class="writer" id="playlist-writer" hidden></p>
+  <p class="exported" id="playlist-said" hidden></p>
+  <ol class="days tracks" id="playlist-list"></ol>
+  <p class="hint-line">To play it in Spotify or Apple Music, bring the file in with an import service such as TuneMyMusic or Soundiiz, or find each song with its links.</p>
+</div>
+
+<div class="reading" id="notes" data-vow-drag hidden>
+  <div class="backdrop" id="notes-backdrop" aria-hidden="true"></div>
+  <figure class="plate" id="plate">
+    <div class="photo" id="photo-a"></div>
+    <div class="photo" id="photo-b"></div>
+    <figcaption><span id="photo-caption"></span><small id="photo-credit"></small></figcaption>
+  </figure>
+  <article class="page">
+    <header>
+      <p class="kicker" id="notes-kicker">Now playing</p>
+      <h2 id="notes-title"></h2>
+      <p class="by" id="notes-by"></p>
+      <p class="writer" id="notes-writer" hidden></p>
+    </header>
+    <div class="prose" id="prose" data-vow-nodrag></div>
+    <footer>
+      <span class="status" id="notes-status"></span>
+      <button class="pill" id="notes-follow" hidden>Back to now playing</button>
+      <button class="pill" id="notes-pause">Pause</button>
+      <button class="pill" id="notes-more" hidden>Tell me more</button>
+      <button class="pill" id="notes-close">Done</button>
+    </footer>
+  </article>
+</div>
+
+<div class="library settings" id="settings" data-vow-drag hidden>
+  <div class="library-head">
+    <h2>Settings</h2>
+    <span></span>
+    <button id="settings-close">Done</button>
+  </div>
+  <section class="group-set">
+    <h3>Notes on what is playing</h3>
+    <p class="say">A model writes about each track as it plays. Use OpenAI or Anthropic with your own API key, or Ollama on this computer or another. Keys stay in this computer's keychain.</p>
+    <div class="seg" id="ai-provider" role="radiogroup" data-vow-nodrag>
+      <button data-provider="openai" role="radio">OpenAI</button>
+      <button data-provider="anthropic" role="radio">Anthropic</button>
+      <button data-provider="ollama" role="radio">Ollama</button>
+    </div>
+    <div id="ai-key-row" class="row" data-vow-nodrag>
+      <input type="password" id="ai-key" autocomplete="off" spellcheck="false">
+      <button class="pill" id="ai-connect">Connect</button>
+    </div>
+    <div id="ai-keyed" class="row" data-vow-nodrag hidden><span class="ok">Key ready</span><button class="pill" id="ai-disconnect">Remove key</button></div>
+    <div id="ai-address-row" class="row" data-vow-nodrag hidden>
+      <input type="text" id="ai-address" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false">
+      <button class="pill" id="ai-look">Connect</button>
+    </div>
+    <div id="ai-models" data-vow-nodrag hidden>
+      <label class="row"><span>Model</span><select id="ai-model"></select></label>
+      <label class="row" id="ai-search-row"><span>Search the web while writing</span><input type="checkbox" id="ai-search"></label>
+      <label class="row" id="ai-think-row"><span>Think before writing <span class="hint">(slower to start)</span></span><input type="checkbox" id="ai-think"></label>
+      <div id="ai-search-key" class="row" hidden>
+        <input type="password" id="ai-ollama-key" placeholder="Ollama API key, from ollama.com/settings/keys" autocomplete="off" spellcheck="false">
+        <button class="pill" id="ai-ollama-connect">Save</button>
+      </div>
+      <div id="ai-search-keyed" class="row" hidden><span class="ok">Ollama key ready for web search</span><button class="pill" id="ai-ollama-forget">Remove key</button></div>
+      <p class="say small" id="ai-ollama-note" hidden>With search on, the app looks the track up with Ollama's web search and gives the model what it finds to write from and link. That needs a free key from your ollama.com account; without one, the notes come from what the model already knows.</p>
+    </div>
+    <p class="say warn" id="ai-said" hidden></p>
+  </section>
+  <section class="group-set">
+    <h3>On this computer</h3>
+    <div class="row"><span>Saved songs <i id="n-saved"></i></span><button class="clear" data-clear="saved">Clear</button></div>
+    <div class="row"><span>Everything heard <i id="n-heard"></i></span><button class="clear" data-clear="heard">Clear</button></div>
+    <div class="row"><span>Notes kept <i id="n-notes"></i></span><button class="clear" data-clear="notes">Clear</button></div>
+    <div class="row"><span>Pictures kept <i id="n-pictures"></i></span><button class="clear" data-clear="pictures">Clear</button></div>
+    <div class="row"><span>All of it, and the key</span><button class="clear" data-clear="all">Clear everything</button></div>
+  </section>
+  <section class="group-set">
+    <h3>Noson</h3>
+    <div class="row"><span>Version <i id="version"></i></span><button class="clear" id="update-check">Check for updates</button></div>
+    <p class="say small" id="update-said" hidden></p>
+    <div class="row"><span>Noson is free. If you enjoy it, you can help keep it going.</span><span><button class="clear" id="sponsor">Sponsor</button> <button class="clear" id="kofi">Ko-fi</button></span></div>
+  </section>
+</div>
+
+<div class="splash" id="splash" data-vow-drag>
+  <i class="pulse"></i>
+  <p id="splash-text">Finding speakers</p>
+  <button id="retry" hidden>Search again</button>
+</div>
+
+<script src="app.js"></script>
+<script src="listen.js"></script>
+<script src="playlist.js"></script>
+</body>
+</html>
