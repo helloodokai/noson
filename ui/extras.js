@@ -142,7 +142,7 @@ async function showSpotifyKey() {
   const ok = await vow.spotify_connected().catch(() => false);
   $("spotify-key-row").hidden = ok; $("spotify-keyed").hidden = !ok;
 }
-$("spotify-dash").onclick = e => { e.preventDefault(); vow.open_link("https://developer.spotify.com/dashboard").catch(() => {}); };
+$("spotify-dash").onclick = e => { e.preventDefault(); openLink("https://developer.spotify.com/dashboard"); };
 $("spotify-connect").onclick = async () => {
   const id = $("spotify-id").value.trim(), key = $("spotify-secret").value.trim();
   if (!id || !key) return;

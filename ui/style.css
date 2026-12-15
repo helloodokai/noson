@@ -564,3 +564,47 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .alarm-del { grid-area: del; justify-self: end; font-size: 12px; opacity: .45; }
 .alarm-del:hover { opacity: .9; }
 .alarm-del[data-sure="1"] { opacity: 1; color: #ff8a80; }
+
+/* a phone: the page runs under the status bar and above the home indicator (0 on a computer) */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+.close, .top, .news { margin-top: var(--safe-top); }
+.stage { padding-top: calc(44px + var(--safe-top)); padding-bottom: calc(22px + var(--safe-bottom)); }
+.library { padding-top: calc(40px + var(--safe-top)); padding-bottom: calc(40px + var(--safe-bottom)); }
+.reading { padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); }
+@media (max-width: 900px), (max-height: 600px) {
+  .stage { padding-top: calc(56px + var(--safe-top)); }
+  .library { padding-top: calc(48px + var(--safe-top)); padding-bottom: calc(28px + var(--safe-bottom)); }
+}
+@media (max-width: 560px) {
+  .stage { padding-top: calc(50px + var(--safe-top)); padding-bottom: calc(18px + var(--safe-bottom)); }
+  .library { padding-top: calc(46px + var(--safe-top)); padding-bottom: calc(18px + var(--safe-bottom)); }
+}
+/* touch: EQ and MUTE always show, so a room needs room for them; the eject button keeps clear of the name */
+@media (hover: none) { .room { width: 116px; } }
+.room:has(.eject) .name { padding-right: 22px; }
+
+/* the rooms' own view (a phone): the player shows a count, the view one slim row per room */
+.rooms-open, .rooms { display: none; }
+.rooms-open { align-self: stretch; margin-top: 26px; justify-content: space-between; align-items: center; padding: 14px 16px;
+  border-radius: 14px; background: rgba(var(--on), .07); font-size: 14px; font-weight: 500; }
+.rooms-open .icon { width: 16px; height: 16px; opacity: .6; }
+.rgroup { border-radius: 16px; background: rgba(var(--on), .05); padding: 4px 14px 8px; margin-bottom: 14px; }
+.rgroup.focus { background: rgba(var(--on), .1); }
+.rhead { display: flex; width: 100%; justify-content: space-between; gap: 12px; align-items: baseline; padding: 10px 0 6px; text-align: left; }
+.rplaying { font-size: 12px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rshow { font-size: 11px; font-weight: 600; letter-spacing: .04em; opacity: .55; flex: none; }
+.rgroup.focus .rshow { opacity: .9; }
+.rrow { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 2.2em auto auto; gap: 12px; align-items: center; padding: 9px 0;
+  border-top: .5px solid rgba(var(--on), .1); }
+.rname { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rvol { font-size: 13px; font-variant-numeric: tabular-nums; opacity: .7; text-align: right; }
+.rmute { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .55; }
+.rrow.muted .rmute { opacity: 1; color: #ff6961; }
+.rrow.muted input { opacity: .35; }
+.rmove { font: inherit; font-size: 12px; color: inherit; background: rgba(var(--on), .08); border: 0; border-radius: 8px; padding: 5px 8px; max-width: 5.5em; }
+.rmove:disabled { opacity: .3; }
+@media (max-width: 560px) {
+  .house, .stage .hint { display: none; }
+  .rooms-open { display: flex; }
+  .rooms:not([hidden]) { display: block; }
+}

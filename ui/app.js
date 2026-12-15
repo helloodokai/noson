@@ -16,6 +16,12 @@ const tones = new Map();           // data: URL -> its palette: base, deep and a
 
 // ---------- helpers ----------
 
+// Vow opens links on a computer; where it cannot (iOS runs no commands) the page opens them itself
+const openOutside = url => window.open(url, "_blank");
+const openLink = url => vow.open_link(url).then(ok => ok || openOutside(url), () => openOutside(url));
+const openSong = (service, title, artist) => vow.open_song(service, title, artist)
+  .then(ok => ok || vow.song_link(service, title, artist).then(openOutside)).catch(() => {});
+
 const hold = (key, ms = 2500) => holds.set(key, Date.now() + ms);
 const held = key => (holds.get(key) || 0) > Date.now();
 const playing = g => g.state === "PLAYING" || g.state === "TRANSITIONING";
@@ -125,6 +131,7 @@ function render() {
   if (!current()) focus = (home.groups.find(playing) || home.groups[0] || { id: "" }).id;
   renderNow();
   if (!drag) renderHouse();
+  renderRooms();
   if (!$("library").hidden) renderLibrary();
   if (!$("saved").hidden) renderSaved();
 }
@@ -241,6 +248,67 @@ function renderHouse() {
     return box;
   }));
   if (was.size && !matchMedia("(prefers-reduced-motion: reduce)").matches) glide(was);
+}
+
+// ---------- the rooms on a phone: their own view, one slim row per room, as many rooms as a house has ----------
+
+const roomsShape = () => [...home.groups].sort(byName).map(g => g.id + ":" + g.rooms.map(r => r.id).join(",")).join("|");
+let roomsDrawn = "";
+
+function roomRow(r, g) {
+  const row = el("div", "rrow" + (r.muted ? " muted" : ""));
+  row.dataset.room = r.id;
+  row.append(el("span", "rname", r.name));
+  const vol = el("input");
+  vol.type = "range"; vol.min = 0; vol.max = 100; vol.value = r.volume;
+  vol.setAttribute("aria-label", `${r.name} volume`);
+  fill(vol);
+  const n = el("span", "rvol", String(r.volume));
+  vol.oninput = () => {
+    r.volume = Number(vol.value); n.textContent = vol.value; fill(vol);
+    hold(`room:${r.id}`); sendRoom(r.host, r.volume);
+  };
+  const mute = el("button", "rmute", r.muted ? "Muted" : "Mute");
+  mute.onclick = () => { r.muted = !r.muted; hold(`room:${r.id}`); act(vow.set_mute(r.host, r.muted)); roomsDrawn = ""; renderRooms(); };
+  // moving a room: the system picker lists the other groups, and "On its own" when it has company
+  const move = el("select", "rmove");
+  move.setAttribute("aria-label", `Move ${r.name}`);
+  move.append(new Option("Move", "", true, true));
+  for (const o of [...home.groups].sort(byName)) if (o.id !== g.id) move.append(new Option(`With ${o.rooms.map(x => x.name).join(", ")}`, o.id));
+  if (g.rooms.length > 1) move.append(new Option("On its own", "-"));
+  move.disabled = move.options.length < 2;
+  move.onchange = () => { const t = move.value; if (t) regroup(r, t === "-" ? "" : t); };
+  row.append(vol, n, mute, move);
+  return row;
+}
+
+function renderRooms() {
+  const n = home.groups.reduce((k, g) => k + g.rooms.length, 0);
+  $("rooms-count").textContent = `${n} ${n === 1 ? "room" : "rooms"}` + (home.groups.length > 1 ? ` in ${home.groups.length} groups` : "");
+  if ($("rooms").hidden) { roomsDrawn = ""; return; }
+  if (roomsDrawn === roomsShape()) {          // the same house: new values in place, never under a finger
+    for (const g of home.groups) for (const r of g.rooms) {
+      const row = $("room-list").querySelector(`[data-room="${r.id}"]`);
+      if (!row) continue;
+      const vol = row.querySelector("input");
+      if (document.activeElement !== vol) { vol.value = r.volume; fill(vol); row.querySelector(".rvol").textContent = r.volume; }
+      row.classList.toggle("muted", r.muted);
+      row.querySelector(".rmute").textContent = r.muted ? "Muted" : "Mute";
+    }
+    for (const box of $("room-list").children) box.classList.toggle("focus", box.dataset.group === focus);
+    return;
+  }
+  roomsDrawn = roomsShape();
+  $("room-list").replaceChildren(...[...home.groups].sort(byName).map(g => {
+    const box = el("section", "rgroup" + (g.id === focus ? " focus" : ""));
+    box.dataset.group = g.id;
+    const head = el("button", "rhead");
+    head.append(el("span", "rplaying", g.track.title ? `${g.track.title}${g.track.artist ? " · " + g.track.artist : ""}` : "Nothing playing"));
+    head.append(el("span", "rshow", g.id === focus ? "Showing" : "Show"));
+    head.onclick = () => { focus = g.id; $("rooms").hidden = true; render(); };
+    box.append(head, ...g.rooms.map(r => roomRow(r, g)));
+    return box;
+  }));
 }
 
 // Moves each group and room from where it was drawn last time to where it is now. The room just regrouped
@@ -548,6 +616,8 @@ $("time").onclick = e => {
   act(vow.seek(g.host, s));
 };
 $("library-open").onclick = () => { for (const id of overlays) $(id).hidden = id !== "library"; renderLibrary(); };
+$("rooms-open").onclick = () => { for (const id of overlays) $(id).hidden = id !== "rooms"; renderRooms(); };
+$("rooms-close").onclick = () => { $("rooms").hidden = true; };
 $("library-close").onclick = () => { $("library").hidden = true; };
 $("retry").onclick = connect;
 $("keep").onclick = keepSong;

@@ -36,16 +36,30 @@ fn zero() -> str { return "<InstanceID>0</InstanceID>"; }
 
 // --- finding a speaker ---
 
-// The speaker named by SONOS_HOST, else one this computer has talked to lately, else one found by asking every
-// address on the local /24. Gives the address of any one speaker ("" if none); it knows about all the others.
-// Plain commands and Vow's own HTTP, so it finds them the same way on macOS, Linux and Windows.
-pub fn discover() -> str uses Env, Proc, Net timeout 1 {
+// The speaker named by SONOS_HOST, else the one found last time if it still answers, else one this computer has
+// talked to lately, else one found by asking every address on the local /24. Gives the address of any one speaker ("" if none); it knows about all the others.
+// Plain commands and Vow's own HTTP, so it finds them the same way on macOS, Linux and Windows; on iOS, which
+// runs no commands, it skips the neighbour table and asks the /24 itself.
+pub fn discover() -> str uses Env, Proc, Net, Fs timeout 1 {
     let given = trim(env("SONOS_HOST", ""));
     if private_ip(given) { return given; }
+    let last = trim(try_read_file(speaker_file(), ""));
+    if private_ip(last) and first_speaker(list_of([last])).len > 0 { return last; }
+    let found = find_speaker();
+    if found.len > 0 {
+        make_dir(config_dir());
+        write_file(speaker_file(), found);
+    }
+    return found;
+}
+
+// The neighbour table, else every address on the local /24.
+fn find_speaker() -> str uses Env, Proc, Net timeout 1 {
     let near = addresses(run("arp -an || ip neigh || arp -a"));
     let speaker = first_speaker(near);
     if speaker.len > 0 { return speaker; }
-    let own = addresses(run("ipconfig getifaddr en0 || ipconfig getifaddr en1 || hostname -I || ipconfig"));
+    var own = addresses(run("ipconfig getifaddr en0 || ipconfig getifaddr en1 || hostname -I || ipconfig"));
+    if own.len == 0 { own = local_addresses(); }   // iOS runs no commands
     var prefix = "";
     if own.len > 0 { prefix = subnet_prefix(own[0]); } else if near.len > 0 { prefix = subnet_prefix(near[0]); }
     if prefix.len == 0 { return ""; }
@@ -418,7 +432,8 @@ pub fn art(url: str) -> str
 }
 
 // --- what this app keeps on this computer ---
-//   ~/.config/noson: songs.csv (saved songs) with covers/ and song-notes/ (their art and notes), heard.csv (everything played), model.txt (the chosen model)
+//   ~/.config/noson: songs.csv (saved songs) with covers/ and song-notes/ (their art and notes), heard.csv (everything played), model.txt (the chosen model),
+//   speaker.txt (the speaker found last time, tried first)
 //   ~/.cache/noson: notes/ and pictures/, one file per track or artist, made again when cleared
 // (on Windows under %USERPROFILE%). Keys are in the system's keychain, not in a file.
 
@@ -433,6 +448,7 @@ fn settings_file() -> str uses Env, Alloc { return f"{config_dir()}/model.txt"; 
 fn facts_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.facts.json"; }
 fn aura_file() -> str uses Env, Alloc { return f"{config_dir()}/aura.txt"; }
 fn service_file() -> str uses Env, Alloc { return f"{config_dir()}/service.txt"; }
+fn speaker_file() -> str uses Env, Alloc { return f"{config_dir()}/speaker.txt"; }
 fn notes_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.md"; }
 fn pictures_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/pictures/{key}.json"; }
 fn cover_file(title: str, artist: str) -> str uses Env, Alloc { return f"{config_dir()}/covers/{track_key(title, artist)}.txt"; }
@@ -984,20 +1000,29 @@ fn open_in_app(uri: str) -> bool uses Env, Proc
     return last_status() == 0;
 }
 
+// Where open_song would take you on the web: the song's Apple Music page, or the service's search for it.
+pub fn song_link(service: str, title: str, artist: str) -> str
+  uses Net("itunes.apple.com") timeout 8
+  requires (service == "spotify" or service == "apple") and title.len > 0
+{
+    if service == "apple" {
+        let r = http_request("GET", cover_search_url(title, artist), list(str), "");
+        if r.ok {
+            let page = apple_track_url(r.body, artist);
+            if page.len > 0 { return page; }
+        }
+    }
+    return service_search_url(service, title, artist);
+}
+
 // Opens the song in Spotify or Apple Music: in the app when it is on this computer (Apple Music at the song
 // itself, Spotify at its search for it), else on the web.
 pub fn open_song(service: str, title: str, artist: str) -> bool
   uses Env, Proc, Net("itunes.apple.com") timeout 8
   requires (service == "spotify" or service == "apple") and title.len > 0
 {
-    if service == "spotify" {
-        if open_in_app(spotify_app_url(title, artist)) { return true; }
-        return open_link(service_search_url(service, title, artist));
-    }
-    let r = http_request("GET", cover_search_url(title, artist), list(str), "");
-    var page = "";
-    if r.ok { page = apple_track_url(r.body, artist); }
-    if page.len == 0 { return open_link(service_search_url(service, title, artist)); }
+    if service == "spotify" and open_in_app(spotify_app_url(title, artist)) { return true; }
+    let page = song_link(service, title, artist);
     let app = music_app_url(page);
     if app.len > 0 and env("OS", "") != "Windows_NT" and open_in_app(app) { return true; }
     return open_link(page);

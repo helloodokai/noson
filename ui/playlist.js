@@ -98,7 +98,7 @@ function serviceLinks(s) {
     b.dataset.tip = `Open in ${name}`;
     b.setAttribute("aria-label", `Open “${s.title}” in ${name}`);
     b.innerHTML = `<svg aria-hidden="true"><use href="#i-${service}"/></svg>`;
-    b.onclick = e => { e.stopPropagation(); vow.open_song(service, s.title, s.artist).catch(() => {}); };
+    b.onclick = e => { e.stopPropagation(); openSong(service, s.title, s.artist); };
     box.append(b);
   }
   return box;

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>Noson</title>
 <meta name="color-scheme" content="dark">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="vow-window" content="titlebar=hidden; min=360x640">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="vow-window" content="min=360x640">
 <meta name="vow-menubar" content="icon=menubar.png; page=menubar.html; size=320x330">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -25,6 +25,7 @@
   <symbol id="i-spotify" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.62.62 0 0 1-.86.2c-2.35-1.44-5.3-1.76-8.79-.96a.62.62 0 1 1-.28-1.22c3.81-.87 7.08-.5 9.72 1.12.3.18.39.57.21.86zm1.22-2.73a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 1 1-.45-1.49c3.63-1.1 8.15-.57 11.24 1.33.37.23.48.71.25 1.07zm.1-2.84C14.7 8.92 9.38 8.74 6.3 9.68a.94.94 0 1 1-.54-1.8c3.53-1.07 9.4-.86 13.1 1.34a.94.94 0 0 1-.96 1.61z"/></symbol>
   <symbol id="i-apple" viewBox="0 0 24 24"><path d="M18.5 3.1a1 1 0 0 0-1.2-1L9.8 3.7a1 1 0 0 0-.8 1v10.1a3.6 3.6 0 0 0-1.6-.4C5.5 14.4 4 15.7 4 17.3s1.5 2.9 3.4 2.9 3.4-1.3 3.4-2.9V8.6l5.9-1.3v5.6a3.6 3.6 0 0 0-1.6-.4c-1.9 0-3.4 1.3-3.4 2.9s1.5 2.9 3.4 2.9 3.4-1.3 3.4-2.9z"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="i-eject" viewBox="0 0 24 24"><path d="M12 5 5 13h14z"/><path d="M5 18h14"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -92,6 +93,15 @@
     <div class="alone" id="alone">Drop here to play on its own</div>
   </section>
   <p class="hint">Drag a room up or down to set its volume, or onto another room to play together.</p>
+  <button class="rooms-open" id="rooms-open"><span id="rooms-count">Rooms</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+</div>
+
+<div class="library rooms" id="rooms" hidden>
+  <div class="library-head">
+    <h2>Rooms</h2>
+    <button class="close" id="rooms-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="room-list"></div>
 </div>
 
 <div class="library" id="library" data-vow-drag hidden>

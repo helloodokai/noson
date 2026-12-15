@@ -4,7 +4,7 @@
 const albumOf = t => (t.album === t.source || t.album === t.title ? "" : t.album);
 const trackOf = g => ({ title: g.track.title, artist: g.track.artist, album: albumOf(g.track), source: g.track.source, art: g.track.art });
 const sameTrack = (a, b) => Boolean(a && b && a.title === b.title && a.artist === b.artist);
-const overlays = ["library", "saved", "heard", "notes", "settings", "playlist", "moodmap", "stats", "alarms"];
+const overlays = ["rooms", "library", "saved", "heard", "notes", "settings", "playlist", "moodmap", "stats", "alarms"];
 
 // ---------- everything heard: each group's track is logged as it starts ----------
 
@@ -367,7 +367,7 @@ function inline(node, s) {
       const url = (m[2] || m[4]).replace(/[?&]utm_source=openai$/, "");
       const a = el("button", m[1] ? "source" : "link", m[1] ? host(url) || m[1] : m[3]);
       a.title = url;
-      a.onclick = () => vow.open_link(url).catch(() => {});
+      a.onclick = () => openLink(url);
       node.append(a);
     } else if (m[5]) node.append(el("strong", "", m[5]));
     else node.append(el("em", "", m[6]));
@@ -468,15 +468,15 @@ $("news-update").onclick = async () => {
   const ok = await vow.install_update().catch(() => false);
   $("news-text").textContent = ok ? "Updating… Noson will reopen when it's done" : "Get it from the website";
   for (const id of ["news-update", "news-later"]) $(id).hidden = true;
-  if (!ok) vow.open_link("https://helloodokai.github.io/noson/").catch(() => {});
+  if (!ok) openLink("https://helloodokai.github.io/noson/");
   setTimeout(() => { $("news").hidden = true; }, 6000);
 };
 $("news-later").onclick = () => { vow.skip_update($("news").dataset.latest).catch(() => {}); $("news").hidden = true; };
 setTimeout(updateNews, 15000);
 setInterval(updateNews, 6 * 3600 * 1000);
 
-$("sponsor").onclick = () => vow.open_link(SPONSOR);
-$("kofi").onclick = () => vow.open_link(KOFI);
+$("sponsor").onclick = () => openLink(SPONSOR);
+$("kofi").onclick = () => openLink(KOFI);
 
 function say(text) { $("ai-said").hidden = !text; $("ai-said").textContent = text; }
 
