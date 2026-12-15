@@ -507,3 +507,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .measured span { font-size: 11px; padding: 2px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(var(--on), .22); opacity: .8; }
 .measured .bpm { font-variant-numeric: tabular-nums; font-weight: 600; opacity: 1; }
 .measured small { font-size: 10px; opacity: .4; margin-left: 2px; }
+
+/* the aura behind the cover (vu.js) */
+.aura { position: absolute; left: -45%; top: -45%; width: 190%; height: 190%; pointer-events: none; z-index: -1; }
+.cover-stack { isolation: isolate; }
