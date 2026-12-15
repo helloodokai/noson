@@ -88,14 +88,17 @@ nav .get { background: var(--orange); color: #fff; padding: 6px 14px; border-rad
 .mac img.zoom { transform-origin: 50% 88%; } .mac img.zoom.on { transform: scale(1.7); }
 
 /* ---------- parallax band ---------- */
-.band { position: relative; height: 120vh; overflow: hidden; display: grid; align-items: end; }
+.band { position: relative; padding: 170px 0 150px; overflow: hidden; }
 .band .bg { position: absolute; inset: -18% -5%; background: center / cover no-repeat; will-change: transform; filter: blur(60px) saturate(1.4) brightness(.55); }
 .band .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--bg) 0%, rgba(11,11,12,.2) 30%, rgba(11,11,12,.55) 65%, var(--bg) 100%); }
-.band .wrap { position: relative; padding-bottom: 16vh; }
+.band .wrap { position: relative; }
 .duo { display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; max-width: 1280px; }
 .duo .big { font-size: clamp(44px, 6vw, 88px); }
-.band .mac.float img { opacity: 1; transform: none; }
-.band { align-items: center; }
+.film video { display: block; width: 100%; aspect-ratio: 1; border-radius: 22px; background: #111;
+  box-shadow: 0 60px 120px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.08); }
+.ai-grid { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 48px; margin-top: 90px; max-width: 1280px; }
+.ai-grid h3 { font-size: 22px; margin-bottom: 8px; } .ai-grid p { color: rgba(255,255,255,.72); font-size: 16px; line-height: 1.5; margin: 0; }
+
 .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
 .chips span { border: 1px solid rgba(255,255,255,.22); border-radius: 980px; padding: 8px 16px; font-size: 15px; backdrop-filter: blur(10px); background: rgba(0,0,0,.25); }
 
@@ -173,7 +176,7 @@ footer .sp { flex: 1; }
   nav .hide { display: none; }
   .floaters img:nth-child(even) { display: none; }   /* only the top two fit beside the words */
   .band { height: auto; padding: 110px 0 90px; } .band .wrap { padding-bottom: 0; } .duo { grid-template-columns: 1fr; }
-  .band .mac.float { display: none; }   /* the tour above already shows the notes */
+  .ai-grid { grid-template-columns: 1fr; gap: 28px; margin-top: 60px; }
 }
 @media (max-width: 600px) {
   .floaters { display: none; }   /* no room beside the words */
@@ -185,7 +188,7 @@ footer .sp { flex: 1; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .tilt { transform: none !important; }
-  .floaters img, .band .bg, .band .mac.float { transform: none !important; }
+  .floaters img, .band .bg { transform: none !important; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .statement .w { color: var(--ink); }
 }
@@ -196,6 +199,7 @@ footer .sp { flex: 1; }
 <nav><div class="wrap">
   <a class="brand" href="./"><img src="img/icon.png" alt="">Noson</a>
   <a class="hide" href="#tour">Tour</a>
+  <a class="hide" href="#ai">AI</a>
   <a class="hide" href="#private">Privacy</a>
   <a class="hide" href="https://github.com/helloodokai/noson">GitHub</a>
   <a class="hide" href="#support">Support</a>
@@ -212,7 +216,7 @@ footer .sp { flex: 1; }
   <div class="wrap" style="position:relative;z-index:2">
     <img class="icon" src="img/icon.png" alt="Noson">
     <h1>Every room.<br><span>One little app.</span></h1>
-    <p class="lede">Noson is a small, fast controller for your <b>Sonos</b> speakers. Play, group rooms and turn them up, from a window or right from the menu bar.</p>
+    <p class="lede">Noson is a small, fast controller for your <b>Sonos</b> speakers, with AI liner notes for whatever's playing. Right from your menu bar.</p>
     <div class="cmd">
       <code>curl -fsSL https://raw.githubusercontent.com/helloodokai/noson/main/install.sh | sh</code>
       <button type="button" data-copy>Copy</button>
@@ -256,16 +260,24 @@ footer .sp { flex: 1; }
   </div>
 </section>
 
-<section class="band">
+<section class="band" id="ai">
   <div class="bg" data-speed=".25" style="background-image:url(img/cover-pelagic.jpg)"></div>
   <div class="wrap duo">
   <div class="reveal">
-    <div class="eyebrow">Your model, your choice</div>
+    <div class="eyebrow">Integrated AI</div>
     <h2 class="big">Know what<br>you're hearing.</h2>
-    <p class="lede" style="margin-top:22px">Bring your own key, or keep it all on your own machine with Ollama. Turn web search on for sources. Turn thinking off for answers in a second.</p>
-    <div class="chips"><span>OpenAI</span><span>Anthropic</span><span>Ollama, local or cloud</span><span>Web search</span><span>Off by default</span></div>
+    <p class="lede" style="margin-top:22px">Open the notes and a model writes about the song as it plays: where it's from, how it sounds, what's worth knowing. Pick OpenAI or Anthropic with your own key, or keep it all on your own machine with Ollama.</p>
+    <div class="chips"><span>OpenAI</span><span>Anthropic</span><span>Ollama, local or cloud</span><span>Web search with sources</span><span>Off until you turn it on</span></div>
   </div>
-  <div class="mac float" data-speed="-.12"><img src="img/notes.jpg" alt="Notes on the playing song" loading="lazy"></div>
+  <div class="film reveal"><video src="img/noson.mp4" poster="img/noson-poster.jpg" muted loop playsinline autoplay preload="metadata" aria-label="Noson in 30 seconds: liner notes written live by the model you choose"></video></div>
+  </div>
+  <div class="wrap ai-grid">
+    <div class="reveal"><h3>Written live</h3><p>The notes appear as the model writes them, beside the cover, and follow the music to the next track.</p></div>
+    <div class="reveal"><h3>With sources</h3><p>Turn on web search and the notes link to where each fact came from.</p></div>
+    <div class="reveal"><h3>Fast or thorough</h3><p>Thinking off for answers in a second. On when you want the model to dig.</p></div>
+    <div class="reveal"><h3>Any model</h3><p>OpenAI, Anthropic, or any Ollama model, on your Mac or in Ollama Cloud. Noson always says which one wrote it.</p></div>
+    <div class="reveal"><h3>Kept with the song</h3><p>Save a song and its notes come too, ready to read again later.</p></div>
+    <div class="reveal"><h3>Your key, your Mac</h3><p>Keys live in the system keychain. Nothing is sent anywhere until you ask for notes.</p></div>
   </div>
 </section>
 
