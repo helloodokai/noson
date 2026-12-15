@@ -23,6 +23,9 @@ const live = g => g.track.duration === 0;
 const current = () => home && home.groups.find(g => g.id === focus);
 const groupOf = roomId => home.groups.find(g => g.rooms.some(r => r.id === roomId));
 const names = g => g.rooms.map(r => r.name).join(" · ");
+// Groups in a steady order whatever order the speakers list them in, so nothing jumps when they regroup
+const firstName = g => g.rooms.map(r => r.name).sort()[0];
+const byName = (a, b) => firstName(a).localeCompare(firstName(b));
 
 function hms(s) {
   s = Math.max(0, Math.floor(s));
@@ -193,17 +196,52 @@ function roomTile(r, g) {
   mute.onclick = () => { r.muted = !r.muted; renderHouse(); act(vow.set_mute(r.host, r.muted)); };
   row.append(mute);
   tile.append(row);
+  if (g.rooms.length > 1) {
+    const out = el("button", "eject");
+    out.title = "Play on its own";
+    out.setAttribute("aria-label", `Take ${r.name} out of the group`);
+    out.innerHTML = '<svg class="icon"><use href="#i-eject"/></svg>';
+    out.onpointerdown = e => e.stopPropagation();
+    out.onclick = () => regroup(r, "");
+    tile.append(out);
+  }
   tile.onpointerdown = e => startDrag(e, tile, r, g);
   return tile;
 }
 
 function renderHouse() {
-  $("groups").replaceChildren(...home.groups.map(g => {
+  const was = new Map();   // where each group and room was drawn
+  for (const n of $("groups").querySelectorAll("[data-group], [data-room]"))
+    was.set(n.dataset.room ? `r:${n.dataset.room}` : `g:${n.dataset.group}`, n.getBoundingClientRect());
+  $("groups").replaceChildren(...[...home.groups].sort(byName).map(g => {
     const box = el("div", "group" + (g.id === focus ? " focus" : ""));
     box.dataset.group = g.id;
     g.rooms.forEach(r => box.append(roomTile(r, g)));
     return box;
   }));
+  if (was.size && !matchMedia("(prefers-reduced-motion: reduce)").matches) glide(was);
+}
+
+// Moves each group and room from where it was drawn last time to where it is now. The room just regrouped
+// hops across; a new group's panel fades in behind it. Everything is measured before anything moves.
+function glide(was) {
+  const timing = { duration: 480, easing: "cubic-bezier(.3, 1.25, .5, 1)" };
+  const plan = [...$("groups").children].map(box => ({ box, now: box.getBoundingClientRect(), old: was.get(`g:${box.dataset.group}`),
+    tiles: [...box.querySelectorAll("[data-room]")].map(tile => ({ tile, to: tile.getBoundingClientRect(), from: was.get(`r:${tile.dataset.room}`) })) }));
+  for (const { box, now, old, tiles } of plan) {
+    const shift = old ? old.left - now.left : 0;   // the room moves with its group, so only the rest is its own
+    if (!old) box.animate([{ backgroundColor: "transparent" }, { backgroundColor: getComputedStyle(box).backgroundColor }], { duration: 600, easing: "ease-out" });
+    else if (Math.abs(shift) >= 1) box.animate([{ transform: `translateX(${shift}px)` }, { transform: "none" }], timing);
+    for (const { tile, to, from } of tiles) {
+      if (!from) continue;
+      const dx = from.left - to.left - shift, dy = from.top - to.top;
+      const hop = tile.dataset.room === hopper;
+      if (!hop && Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      tile.animate(hop
+        ? [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: `translate(${dx * .45}px, ${dy * .45 - 14}px) scale(1.05)`, offset: .45 }, { transform: "none" }]
+        : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], hop ? { ...timing, duration: 560 } : timing);
+    }
+  }
 }
 
 function renderLibrary() {
@@ -342,10 +380,44 @@ function endDrag() {
   document.querySelector(".house").classList.remove("dragging", "leaving");
   if (!d.mode) { focus = d.group.id; render(); return; }
   if (d.mode === "level") { hold(`room:${d.room.id}`); renderHouse(); return; }
-  const target = d.target;
-  renderHouse();
-  if (target === "alone") act(vow.leave(d.room.host));
-  else if (target) { focus = target; act(vow.join(d.room.host, target)); }
+  if (d.target) regroup(d.room, d.target === "alone" ? "" : d.target);
+  else renderHouse();
+}
+
+// ---------- regrouping: shown at once, sent after, put back if the speakers say no ----------
+
+const shape = groups => groups.map(g => g.rooms.map(r => r.id).sort().join(" ")).sort().join("|");
+const silence = { title: "", artist: "", album: "", art: "", source: "", position: 0, duration: 0 };
+
+// The house with one room moved: into the group led by target, or on its own when target is ""
+function moved(groups, roomId, target) {
+  const out = [];
+  let room = null;
+  for (const g of groups) {
+    const r = g.rooms.find(x => x.id === roomId);
+    if (!r) { out.push(g); continue; }
+    room = r;
+    const rest = g.rooms.filter(x => x !== r);
+    if (rest.length) out.push(r.id === g.id ? { ...g, id: rest[0].id, host: rest[0].host, rooms: rest } : { ...g, rooms: rest });
+    if (!target) out.push({ id: r.id, host: r.host, state: "STOPPED", volume: r.volume, shuffle: false, repeat: "none", track: silence, rooms: [r] });
+  }
+  if (!room) return groups;
+  return out.map(g => g.id === target ? { ...g, rooms: [...g.rooms, room] } : g);
+}
+
+let hopper = "";   // the room being regrouped, drawn hopping to its new place
+
+async function regroup(room, target) {
+  const before = home;
+  const kept = groupOf(room.id).rooms.filter(r => r.id !== room.id).map(r => r.id);
+  home = { ...home, groups: moved(home.groups, room.id, target) };
+  if (target) focus = target;
+  else if (!current()) focus = groupOf(kept[0]).id;
+  hold("groups", 8000);
+  hopper = room.id; render(); hopper = "";
+  const ok = await (target ? vow.join(room.host, target) : vow.leave(room.host)).catch(() => false);
+  if (ok === false) { holds.delete("groups"); home = before; hopper = room.id; render(); hopper = ""; }
+  refresh();
 }
 
 // ---------- talking to the house ----------
@@ -357,12 +429,18 @@ async function refresh() {
     const h = await vow.state(speaker);
     if (h.error || !h.groups.length) throw new Error(h.error || "no groups");
     failures = 0;
+    if (held("groups")) {
+      if (shape(h.groups) !== shape(home.groups)) return;
+      holds.delete("groups");
+    }
+    const shown = current() ? current().rooms.map(r => r.id) : [];
     // a room the person just set keeps their value until the speakers have caught up
     for (const g of h.groups) for (const r of g.rooms) {
       const old = home && groupOf(r.id) && groupOf(r.id).rooms.find(x => x.id === r.id);
       if (old && held(`room:${r.id}`)) r.volume = old.volume;
     }
     home = h;
+    if (!current() && shown.length) focus = (groupOf(shown[0]) || { id: focus }).id;
     const g = current();
     if (g) clock = { at: Date.now(), pos: g.track.position };
     render();

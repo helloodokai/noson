@@ -132,6 +132,14 @@ input[type=range]::-webkit-slider-thumb {
 .room.muted::before { background: rgba(var(--on), .05); }
 .room .now-art { position: absolute; right: 10px; top: 10px; width: 18px; height: 18px; border-radius: 3px; background: center / cover; opacity: .9; }
 .room .now-art + .name { padding-right: 22px; }
+.room .eject { position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+               opacity: 0; transform: scale(.8); transition: opacity .2s, transform .2s var(--ease), background .2s; }
+.room .eject svg.icon { width: 13px; height: 13px; stroke-width: 2; }
+.room:hover .eject { opacity: .6; transform: none; }
+.room .eject:hover { opacity: 1; background: rgba(var(--on), .14); }
+.room .eject:active { transform: scale(.88); }
+.room:has(.eject):hover .now-art { opacity: 0; }
+@media (hover: none) { .room .eject { opacity: .5; transform: none; } }
 .room.lifted { z-index: 10; box-shadow: 0 20px 40px -10px rgba(0, 0, 0, .6); background: color-mix(in srgb, var(--base) 92%, transparent); transition: none; pointer-events: none; }
 
 .alone { position: absolute; right: 0; top: 2px; bottom: 2px; width: 116px; background: var(--base); border-radius: 16px; border: 1.5px dashed rgba(var(--on), .25); display: grid; place-items: center;
