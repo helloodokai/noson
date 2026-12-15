@@ -1,0 +1,129 @@
+// A sound card for a track: its genre, era, moods and six scores from 0 to 10, as the model judges it from what
+// it knows (no one measures the audio). Pure: what to ask, and how to read the answer. main.vow makes the call.
+
+// The scores, in the order the card draws them round its radar.
+pub fn card_scores() -> List[str] uses Alloc
+  example card_scores().len == 6
+{
+    return list_of(["energy", "brightness", "dance", "acoustic", "vocals", "tempo"]);
+}
+
+pub fn card_system() -> str {
+    return "You classify recorded music for a listener. Answer with one JSON object and nothing else, no markdown. Use British English, lower case for moods and uses. Judge from what you know of the track; if you do not know it, judge from the artist and album and set known to false. Never invent a fact.";
+}
+
+// What to ask about a track, and the exact shape of the answer.
+pub fn card_prompt(title: str, artist: str, album: str, source: str) -> str uses Alloc
+  requires title.len > 0
+  example card_prompt("Siva", "The Smashing Pumpkins", "Gish", "").starts_with("Track: Siva by The Smashing Pumpkins, from Gish.")
+  example card_prompt("Go!", "", "", "6 Music").starts_with("Track: Go!, on 6 Music.")
+{
+    var what = f"Track: {title}";
+    if artist.len > 0 { what = f"{what} by {artist}"; }
+    if album.len > 0 and album != source { what = f"{what}, from {album}"; }
+    if source.len > 0 { what = f"{what}, on {source}"; }
+    return f"{what}.\n\nClassify it as this JSON:\n{{\"genre\": \"broad genre\", \"style\": \"the narrower style\", \"era\": \"decade it was made, like 1990s\", \"moods\": [\"three mood words\"], \"colour\": \"#rrggbb, a colour that feels like it, bright enough to read on a dark page\", \"scores\": {{\"energy\": 0, \"brightness\": 0, \"dance\": 0, \"acoustic\": 0, \"vocals\": 0, \"tempo\": 0}}, \"instruments\": [\"up to four, the ones you hear most\"], \"for\": [\"up to three moments it suits, like focus or a long drive\"], \"known\": true}}\n\nEach score is a whole number from 0 to 10: energy (calm to intense), brightness (dark to bright in feeling), dance (how danceable), acoustic (electronic to acoustic), vocals (instrumental to all voice), tempo (slow to fast).";
+}
+
+// The model's answer as a tidy card in the same shape, or "" when it gave no usable card (no JSON, or no genre).
+// Scores are kept to 0..10, missing ones are 5, lists are trimmed and cut short, and a colour that is not
+// #rrggbb is dropped.
+pub fn card_from(answer: str) -> str uses Alloc
+  example card_from("no idea") == ""
+  example card_from("{\"genre\": \"\"}") == ""
+  example json_str(card_from("Here you go: {\"genre\": \" Jazz \"} hope that helps"), "genre", "") == "Jazz"
+  example json_i64(card_from("{\"genre\": \"Jazz\", \"scores\": {\"energy\": 14, \"dance\": -2}}"), "scores.energy", 0) == 10
+  example json_i64(card_from("{\"genre\": \"Jazz\", \"scores\": {\"dance\": -2}}"), "scores.dance", 9) == 0
+  example json_i64(card_from("{\"genre\": \"Jazz\"}"), "scores.tempo", 0) == 5
+  example json_len(card_from("{\"genre\": \"Jazz\", \"moods\": [\"a\", \" \", \"b\", \"c\", \"d\"]}"), "moods") == 3
+  example json_str(card_from("{\"genre\": \"Jazz\", \"colour\": \"#12ab9F\"}"), "colour", "") == "#12ab9f"
+  example json_str(card_from("{\"genre\": \"Jazz\", \"colour\": \"teal\"}"), "colour", "x") == ""
+  example json_bool(card_from("{\"genre\": \"Jazz\", \"known\": true}"), "known", false)
+  example not json_bool(card_from("{\"genre\": \"Jazz\"}"), "known", true)
+{
+    let doc = card_object(answer);
+    if doc.len == 0 { return ""; }
+    let genre = card_label(json_str(doc, "genre", ""));
+    if genre.len == 0 { return ""; }
+    var scores = list(str);
+    for name in card_scores() { scores.push(f"{json_quote(name)}: {card_score(json_i64(doc, f"scores.{name}", 5))}"); }
+    var known = "false";
+    if json_bool(doc, "known", false) { known = "true"; }
+    return f"{{\"genre\": {json_quote(genre)}, \"style\": {json_quote(card_label(json_str(doc, "style", "")))}, \"era\": {json_quote(card_label(json_str(doc, "era", "")))}, \"moods\": {card_words(doc, "moods", 3)}, \"colour\": {json_quote(card_colour(json_str(doc, "colour", "")))}, \"scores\": {{{commas(scores)}}}, \"instruments\": {card_words(doc, "instruments", 4)}, \"for\": {card_words(doc, "for", 3)}, \"known\": {known}}}";
+}
+
+// The first { to the last } of the text, if that is JSON; "" if not.
+fn card_object(text: str) -> str uses Alloc
+  example card_object("ok {\"a\": {\"b\": 1}} done") == "{\"a\": {\"b\": 1}}"
+  example card_object("{broken") == ""
+{
+    let start = text.find("{");
+    if start < 0 { return ""; }
+    var end = text.len - 1;
+    while end > start and text[end] != 125u8 { end -= 1; }
+    if end <= start { return ""; }
+    let doc = text[start..end + 1];
+    if not json_valid(doc) { return ""; }
+    return doc;
+}
+
+fn card_score(n: i64) -> i64
+  ensures result >= 0 and result <= 10
+  example card_score(-3) == 0
+  example card_score(7) == 7
+  example card_score(99) == 10
+{
+    if n < 0 { return 0; }
+    if n > 10 { return 10; }
+    return n;
+}
+
+// A label kept to one short line.
+fn card_label(s: str) -> str uses Alloc
+  example card_label("  Lo-fi hip hop ") == "Lo-fi hip hop"
+  example card_label("a\nb") == "a b"
+{
+    let t = s.replace("\n", " ").trim();
+    if t.len > 40 { return t[0..40].trim(); }
+    return t;
+}
+
+// Up to max non-empty short labels from the list at path, as a JSON list.
+fn card_words(doc: str, path: str, max: i64) -> str uses Alloc
+  example card_words("{\"w\": [\"a\", \"\", \"b\"]}", "w", 5) == "[\"a\", \"b\"]"
+  example card_words("{}", "w", 5) == "[]"
+{
+    var out = list(str);
+    let n = json_len(doc, path);
+    var i = 0;
+    while i < n and out.len < max {
+        let w = card_label(json_str(doc, f"{path}.{i}", ""));
+        if w.len > 0 { out.push(json_quote(w)); }
+        i += 1;
+    }
+    return f"[{commas(out)}]";
+}
+
+// A colour as #rrggbb in lower case, or "" if it is not one.
+fn card_colour(c: str) -> str uses Alloc
+  example card_colour("#A0b1C2") == "#a0b1c2"
+  example card_colour("#abc") == ""
+  example card_colour("#zzzzzz") == ""
+{
+    let t = to_lower(c.trim());
+    if t.len != 7 or not t.starts_with("#") { return ""; }
+    if hex_decode(t[1..7]).len != 3 { return ""; }
+    return t;
+}
+
+// Items joined with ", " (join is taken: it groups speakers).
+fn commas(items: List[str]) -> str uses Alloc
+  example commas(list_of(["a", "b"])) == "a, b"
+{
+    var out = "";
+    for x in items {
+        if out.len > 0 { out = f"{out}, "; }
+        out = f"{out}{x}";
+    }
+    return out;
+}

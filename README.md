@@ -19,6 +19,9 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Heard**: a log of everything that played, to go back to.
 - **Notes** (optional): a model you choose (OpenAI, Anthropic, or Ollama on your own machine) writes
   about the track as it plays, with sources and pictures of the artist. You can pause it at any time.
+- **Sound card** (optional): beside the notes, the same model sizes the track up: genre and style, era,
+  three moods, and a radar of energy, brightness, danceability, acoustic, vocals and tempo. It's the model's
+  judgement from what it knows, not a measurement of the audio.
 - **Playlist** (optional): ask the same model for 20 songs that follow the one playing, then export them
   for Spotify or Apple Music.
 

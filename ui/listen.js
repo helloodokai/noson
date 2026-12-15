@@ -76,6 +76,8 @@ const notes = {
   following: true,    // the notes move on with the speakers (false: a track opened from what was heard)
   frames: [],         // pictures to show: the cover, then photos of the artist
   frame: 0,
+  card: null,         // the track's sound card (genre, moods, scores), or null while it is asked for or if there is none
+  carding: false,     // the card is being asked for
 };
 
 function openNotes(track, following) {
@@ -103,6 +105,7 @@ async function startNotes(track) {
   Object.assign(notes, { track, text: "", done: false, error: "", by: "", thinking: false, frames: [], frame: 0 });
   renderNotes();
   showPictures(track);
+  loadCard(track);
   let s;
   try { s = await vow.notes_start(track.title, track.artist, track.album, track.source); }
   catch (e) { s = { stream: 0, cached: "", error: String(e.message || e), by: "" }; }
@@ -127,6 +130,85 @@ async function moreNotes() {
     if (s.by && s.by !== notes.by) notes.by = notes.by ? `${notes.by}, then ${s.by}` : s.by;
   }
   catch (e) { notes.error = String(e.message || e); notes.done = true; renderNotes(); }
+}
+
+// ---------- the sound card: the model's quick judgement of the track, drawn as a radar ----------
+
+const SCORES = [["energy", "Energy"], ["brightness", "Bright"], ["dance", "Dance"], ["acoustic", "Acoustic"], ["vocals", "Vocal"], ["tempo", "Tempo"]];
+
+async function loadCard(track) {
+  Object.assign(notes, { card: null, carding: true });
+  renderCard();
+  let a;
+  try { a = await vow.sound_card(track.title, track.artist, track.album, track.source); }
+  catch (e) { a = { card: "", error: String(e.message || e) }; }
+  if (!sameTrack(track, notes.track)) return;
+  try { notes.card = a.card ? JSON.parse(a.card) : null; } catch (_) { notes.card = null; }
+  notes.carding = false;
+  renderCard();
+}
+
+const svg = (tag, attrs, parent) => {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.append(n);
+  return n;
+};
+
+// The mood colour, lifted so it reads on the dark page (models like deep navy for a dark song)
+function readable(hex) {
+  if (!/^#[0-9a-f]{6}$/.test(hex || "")) return "";
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, d = hi - lo;
+  let h = 0;
+  if (d) h = hi === r ? ((g - b) / d) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  return `hsl(${Math.round(h * 60 + 360) % 360} ${Math.round((d ? Math.max(sat, .35) : 0) * 100)}% ${Math.round(Math.max(l, .62) * 100)}%)`;
+}
+
+// Six scores round a hexagon, 0 at the centre and 10 at the edge
+function radar(scores, colour) {
+  const size = 180, c = size / 2, r = 60;
+  const at = (i, v) => {
+    const a = -Math.PI / 2 + i * Math.PI / 3;
+    return [c + Math.cos(a) * r * v / 10, c + Math.sin(a) * r * v / 10];
+  };
+  const ring = v => SCORES.map((_, i) => at(i, v).join(",")).join(" ");
+  const box = svg("svg", { viewBox: `0 0 ${size} ${size}`, class: "radar", role: "img" });
+  svg("title", {}, box).textContent = SCORES.map(([k, name]) => `${name} ${scores ? scores[k] : "?"} of 10`).join(", ");
+  for (const v of [5, 10]) svg("polygon", { points: ring(v), class: "grid" }, box);
+  SCORES.forEach(([, name], i) => {
+    const [x, y] = at(i, 10);
+    svg("line", { x1: c, y1: c, x2: x, y2: y, class: "grid" }, box);
+    const [lx, ly] = at(i, 12.9);
+    svg("text", { x: lx, y: ly + 3, "text-anchor": "middle" }, box).textContent = name;
+  });
+  if (scores) {
+    const g = svg("g", { class: "shape", style: `--mood: ${readable(colour) || "var(--accent)"}` }, box);
+    svg("polygon", { points: SCORES.map(([k], i) => at(i, scores[k]).join(",")).join(" ") }, g);
+    SCORES.forEach(([k], i) => { const [x, y] = at(i, scores[k]); svg("circle", { cx: x, cy: y, r: 2.6 }, g); });
+  }
+  return box;
+}
+
+function renderCard() {
+  const box = $("sound");
+  const k = notes.card;
+  box.hidden = !k && !notes.carding;
+  box.classList.toggle("waiting", !k);
+  if (box.hidden) return;
+  const about = el("div", "about");
+  if (k) {
+    const line = el("p", "genre");
+    line.append(el("b", "", k.genre), [k.style, k.era].filter(x => x && x !== k.genre).map(x => ` · ${x}`).join(""));
+    const moods = el("p", "moods");
+    for (const m of k.moods) moods.append(el("span", "", m));
+    about.append(line, moods);
+    if (k.for.length) about.append(el("p", "small", `Good for ${k.for.join(", ")}`));
+    if (k.instruments.length) about.append(el("p", "small", k.instruments.join(", ")));
+    if (!k.known) about.append(el("p", "small guess", "A guess from the artist and album"));
+  } else about.append(el("p", "small", "Sizing it up..."));
+  box.replaceChildren(radar(k && k.scores, k && k.colour), about);
 }
 
 let reading = false;

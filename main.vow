@@ -13,6 +13,7 @@ import "upnp";
 import "songs";
 import "heard";
 import "notes";
+import "card";
 import "pictures";
 import "playlist";
 import "update";
@@ -270,6 +271,10 @@ fn speaker_cover_file(title: str, artist: str) -> str uses Env, Alloc {
 // A saved song's notes, kept with the list (the cache can be cleared; these go only with the song)
 fn saved_notes_file(title: str, artist: str) -> str uses Env, Alloc { return f"{config_dir()}/song-notes/{track_key(title, artist)}.md"; }
 
+// A track's sound card sits beside its notes, in the cache and (for a saved song) with the list
+fn card_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.card.json"; }
+fn saved_card_file(title: str, artist: str) -> str uses Env, Alloc { return f"{config_dir()}/song-notes/{track_key(title, artist)}.card.json"; }
+
 fn is_saved(title: str, artist: str) -> bool uses Env, Fs(read) {
     let s = Song { saved: "", title: title, artist: artist, album: "", source: "", };
     for x in songs() { if same_song(x, s) { return true; } }
@@ -307,6 +312,8 @@ pub fn save_song(saved: str, title: str, artist: str, album: str, source: str, c
     }
     let notes = try_read_file(notes_file(track_key(title, artist)), "");
     if notes.len > 0 { keep_saved_notes(title, artist, notes); }
+    let card = try_read_file(card_file(track_key(title, artist)), "");
+    if card.len > 0 { write_file(saved_card_file(title, artist), card); }
     var all = songs();
     let s = Song { saved: saved, title: title, artist: artist, album: album, source: source, };
     if all.len > 0 and same_song(all[all.len - 1], s) { return all; }
@@ -353,6 +360,7 @@ pub fn remove_song(index: i64) -> List[Song] uses Env, Fs
             remove_file(cover_file(all[index].title, all[index].artist));
             remove_file(speaker_cover_file(all[index].title, all[index].artist));
             remove_file(saved_notes_file(all[index].title, all[index].artist));
+            remove_file(saved_card_file(all[index].title, all[index].artist));
         }
     }
     return keep(rest);
@@ -598,6 +606,37 @@ pub fn export_playlist(format: str, title: str, artist: str, answer: str) -> str
     return path;
 }
 
+// --- a sound card for the track: genre, era, moods and six scores, by the same model ---
+
+// The card as JSON (see card_from), or why there is none: "connect" or "model" if Settings has no model yet,
+// else what went wrong. Kept from before if it was made already; else the model is asked without web search or
+// thinking, since a quick judgement is the point, and the card is kept.
+pub struct CardAnswer { card: str, error: str, }
+
+pub fn sound_card(title: str, artist: str, album: str, source: str) -> CardAnswer uses Env, Fs, Secret, Model timeout 90
+  requires title.len > 0
+{
+    let key = track_key(title, artist);
+    var kept = try_read_file(saved_card_file(title, artist), "");
+    if kept.len == 0 { kept = try_read_file(card_file(key), ""); }
+    if kept.len > 0 { return CardAnswer { card: kept, error: "", }; }
+    let s = ai_settings();
+    if not s.connected { return CardAnswer { card: "", error: "connect", }; }
+    if s.model.len == 0 { return CardAnswer { card: "", error: "model", }; }
+    let chat = chat_think(chat_model(chat_new(card_system()), model_spec(s)), false);
+    let t = chat_turn(chat_add(chat, "user", card_prompt(title, artist, album, source)), list(str));
+    if t.stop == "error" { return CardAnswer { card: "", error: t.text, }; }
+    let card = card_from(t.text);
+    if card.len == 0 { return CardAnswer { card: "", error: "The model's answer was not a card.", }; }
+    make_dir(f"{cache_dir()}/notes");
+    write_file(card_file(key), card);
+    if is_saved(title, artist) {
+        make_dir(f"{config_dir()}/song-notes");
+        write_file(saved_card_file(title, artist), card);
+    }
+    return CardAnswer { card: card, error: "", };
+}
+
 // Keeps finished notes and who wrote them, so the track's notes open at once next time; a saved song keeps them
 // with the list too.
 pub fn keep_notes(title: str, artist: str, by: str, text: str) -> bool uses Env, Fs
@@ -691,7 +730,9 @@ fn files_in(dir: str) -> List[str] uses Fs(read), Alloc {
 
 // How much this app is keeping, for the settings page.
 pub fn kept() -> Kept uses Env, Fs(read) {
-    return Kept { saved: songs().len, heard: plays().len, notes: files_in(f"{cache_dir()}/notes").len,
+    var notes = 0;
+    for name in files_in(f"{cache_dir()}/notes") { if name.ends_with(".md") { notes += 1; } }
+    return Kept { saved: songs().len, heard: plays().len, notes: notes,
                   pictures: files_in(f"{cache_dir()}/pictures").len, };
 }
 
