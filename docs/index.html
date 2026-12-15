@@ -58,7 +58,7 @@ nav .get { background: var(--orange); color: #fff; padding: 6px 14px; border-rad
 .tilt { transform-origin: 50% 0; transform: rotateX(var(--rx, 22deg)) scale(var(--s, .86)); will-change: transform; border-radius: 18px; overflow: hidden;
         box-shadow: 0 60px 120px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.08); }
 .floaters { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
-.floaters img { position: absolute; width: clamp(90px, 11vw, 170px); border-radius: 12px; box-shadow: 0 30px 60px -20px rgba(0,0,0,.8); will-change: transform; }
+.floaters img { position: absolute; width: clamp(90px, 10vw, 150px); border-radius: 12px; box-shadow: 0 30px 60px -20px rgba(0,0,0,.8); will-change: transform; }
 
 /* ---------- words that light up ---------- */
 .statement { padding: 200px 0 160px; }
@@ -106,16 +106,11 @@ nav .get { background: var(--orange); color: #fff; padding: 6px 14px; border-rad
 .tile p { color: var(--dim); margin: 0; }
 .tile.w3 { grid-column: span 3; } .tile.w2 { grid-column: span 2; } .tile.w4 { grid-column: span 4; }
 .tile .shot { margin: 28px -32px -32px; }
+.tile .shot img { display: block; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; object-position: top; }   /* the top of the screen, where the content is */
 .tile .num { font-size: clamp(56px, 6vw, 84px); font-weight: 800; letter-spacing: -.04em; line-height: 1; color: var(--orange); margin-bottom: 8px; }
 .tile.cream { background: var(--cream); color: var(--black); } .tile.cream p { color: #6b645a; }
 .tile.menubar img { border-radius: 14px; margin-top: 26px; }
 
-/* ---------- covers wall ---------- */
-.wall { padding: 180px 0 40px; overflow: hidden; }
-.wall .wrap { text-align: center; margin-bottom: 60px; }
-.wall .lede { margin: 18px auto 0; }
-.row { transform: translate3d(-25%, 0, 0); display: flex; gap: 22px; width: max-content; will-change: transform; margin-bottom: 22px; }
-.row img { width: clamp(150px, 18vw, 250px); aspect-ratio: 1; object-fit: cover; border-radius: 14px; box-shadow: 0 30px 60px -25px rgba(0,0,0,.9); }
 
 /* ---------- privacy ---------- */
 .split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 64px; align-items: center; padding: 160px 0 0; }
@@ -176,7 +171,12 @@ footer .sp { flex: 1; }
   .bento { grid-template-columns: 1fr; } .tile.w2, .tile.w3, .tile.w4 { grid-column: auto; }
   .split, .made, .plat { grid-template-columns: 1fr; }
   nav .hide { display: none; }
-  .band { height: auto; padding: 120px 0; } .duo { grid-template-columns: 1fr; }
+  .floaters img:nth-child(even) { display: none; }   /* only the top two fit beside the words */
+  .band { height: auto; padding: 110px 0 90px; } .band .wrap { padding-bottom: 0; } .duo { grid-template-columns: 1fr; }
+  .band .mac.float { display: none; }   /* the tour above already shows the notes */
+}
+@media (max-width: 600px) {
+  .floaters { display: none; }   /* no room beside the words */
 }
 .mobile-steps { display: none; }
 .mobile-steps h3 { font-size: 32px; margin-bottom: 12px; } .mobile-steps p { color: var(--dim); margin: 0 0 22px; }
@@ -185,7 +185,7 @@ footer .sp { flex: 1; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .tilt { transform: none !important; }
-  .floaters img, .row, .band .bg, .band .mac.float { transform: none !important; }
+  .floaters img, .band .bg, .band .mac.float { transform: none !important; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .statement .w { color: var(--ink); }
 }
@@ -205,9 +205,9 @@ footer .sp { flex: 1; }
 <header class="hero">
   <div class="floaters" aria-hidden="true">
     <img src="img/cover-pelagic.jpg" alt="" data-speed="-.35" style="left:4%;top:240px;transform:rotate(-8deg)">
-    <img src="img/cover-echoes.jpg" alt="" data-speed="-.18" style="left:11%;top:620px">
+    <img src="img/cover-echoes.jpg" alt="" data-speed="-.18" style="left:2.5%;top:500px;transform:rotate(5deg)">
     <img src="img/cover-brainfog.jpg" alt="" data-speed="-.42" style="right:5%;top:200px">
-    <img src="img/cover-traces.jpg" alt="" data-speed="-.22" style="right:12%;top:600px">
+    <img src="img/cover-traces.jpg" alt="" data-speed="-.22" style="right:2.5%;top:470px;transform:rotate(-4deg)">
   </div>
   <div class="wrap" style="position:relative;z-index:2">
     <img class="icon" src="img/icon.png" alt="Noson">
@@ -281,24 +281,6 @@ footer .sp { flex: 1; }
   </div>
 </div>
 
-<section class="wall">
-  <div class="wrap reveal">
-    <div class="eyebrow">Front and centre</div>
-    <h2 class="mid">Your music looks the part.</h2>
-    <p class="lede">Album art fills the window, and saved songs keep their covers even when the speaker doesn't send one.</p>
-  </div>
-  <div class="row" data-drift="-1">
-    <img src="img/cover-pelagic.jpg" alt=""><img src="img/cover-echoes.jpg" alt=""><img src="img/cover-dune.jpg" alt=""><img src="img/cover-traces.jpg" alt="">
-    <img src="img/cover-brainfog.jpg" alt=""><img src="img/cover-memories.jpg" alt=""><img src="img/cover-automne.jpg" alt=""><img src="img/cover-skyline.jpg" alt="">
-    <img src="img/cover-pelagic.jpg" alt=""><img src="img/cover-echoes.jpg" alt="">
-  </div>
-  <div class="row" data-drift="1">
-    <img src="img/cover-skyline.jpg" alt=""><img src="img/cover-brainfog.jpg" alt=""><img src="img/cover-automne.jpg" alt=""><img src="img/cover-memories.jpg" alt="">
-    <img src="img/cover-dune.jpg" alt=""><img src="img/cover-pelagic.jpg" alt=""><img src="img/cover-traces.jpg" alt=""><img src="img/cover-echoes.jpg" alt="">
-    <img src="img/cover-skyline.jpg" alt=""><img src="img/cover-brainfog.jpg" alt="">
-  </div>
-</section>
-
 <div class="wrap">
   <section class="split" id="private">
     <div class="reveal">
@@ -306,7 +288,7 @@ footer .sp { flex: 1; }
       <h2 class="mid">Nothing leaves your Mac you didn't ask for.</h2>
       <ul class="ticks">
         <li>Talks to your speakers directly, on your network</li>
-        <li>Online only for covers, artist pictures and the model you pick</li>
+        <li>Online only for covers, artist pictures, the model you pick, and GitHub when you check for updates</li>
         <li>Keys stay in the system keychain</li>
         <li>No analytics, no tracking</li>
         <li>Clear any of it from Settings, any time</li>
@@ -338,7 +320,7 @@ footer .sp { flex: 1; }
       <a class="go" href="https://helloodokai.github.io/vow/">Meet Vow</a></div>
     <div class="tile cream reveal"><div class="eyebrow">An Odokai app</div><h3>Made by Odokai.</h3>
       <p>Odokai builds tools where people and agents work together. Noson is one of the small, useful apps made along the way.</p>
-      <a class="go" href="https://odokai.com">odokai.com</a></div>
+      <a class="go" href="https://odok.ai">odok.ai</a></div>
   </section>
 
   <section class="support reveal" id="support">
@@ -355,17 +337,13 @@ footer .sp { flex: 1; }
       <li><img src="img/cover-pelagic.jpg" alt=""><span><b>Pelagic Journey</b>Purrple Cat · <a href="https://commons.wikimedia.org/wiki/File:Purrple_Cat_-_Pelagic_Journey_(album_cover).jpg">CC BY 4.0</a></span></li>
       <li><img src="img/cover-brainfog.jpg" alt=""><span><b>Brain Fog</b>Purrple Cat · <a href="https://commons.wikimedia.org/wiki/File:Purrple_Cat_-_Brain_Fog_(album_cover).jpg">CC BY 4.0</a></span></li>
       <li><img src="img/cover-echoes.jpg" alt=""><span><b>Echoes From Forgotten Hearts</b>Vision Éternel · <a href="https://commons.wikimedia.org/wiki/File:Vision_%C3%89ternel_-_Echoes_From_Forgotten_Hearts.jpg">CC BY 2.0</a></span></li>
-      <li><img src="img/cover-automne.jpg" alt=""><span><b>Un Automne En Solitude</b>Vision Éternel · <a href="https://commons.wikimedia.org/wiki/File:Vision_%C3%89ternel_-_Un_Automne_En_Solitude.jpg">CC BY 2.0</a></span></li>
-      <li><img src="img/cover-dune.jpg" alt=""><span><b>Beyond The Dune Sea</b>Beyond The Dune Sea · <a href="https://commons.wikimedia.org/wiki/File:Beyond_The_Dune_Sea_-_Beyond_The_Dune_Sea_(Abridged_Pause_Recordings,_2010).png">CC BY 2.0</a></span></li>
-      <li><img src="img/cover-skyline.jpg" alt=""><span><b>Skyline Drive</b>Bouet · <a href="https://commons.wikimedia.org/wiki/File:Bouet,_Album_3,_Skyline_Drive.jpg">CC BY-SA 4.0</a></span></li>
       <li><img src="img/cover-traces.jpg" alt=""><span><b>Traces</b>Bouet · <a href="https://commons.wikimedia.org/wiki/File:Bouet,_Album_4,_Traces.jpg">CC BY-SA 4.0</a></span></li>
-      <li><img src="img/cover-memories.jpg" alt=""><span><b>Memories Of A City</b>Soufferance · <a href="https://commons.wikimedia.org/wiki/File:Soufferance_-_Memories_Of_A_City_(Abridged_Pause_Recordings,_2014).png">CC BY 2.0</a></span></li>
     </ul>
   </section>
 </div>
 
 <footer><div class="wrap">
-  <span>Noson by <a href="https://odokai.com">Odokai</a>, written in <a href="https://helloodokai.github.io/vow/">Vow</a>. <a href="https://github.com/helloodokai/noson">Source on GitHub</a>.</span>
+  <span>Noson by <a href="https://odok.ai">Odokai</a>, written in <a href="https://helloodokai.github.io/vow/">Vow</a>. <a href="https://github.com/helloodokai/noson">Source on GitHub</a>.</span>
   <span class="sp"></span>
   <span>Not made by or affiliated with <a href="https://www.sonos.com">Sonos</a>. Sonos is a trademark of Sonos, Inc.</span>
 </div></footer>
@@ -401,8 +379,6 @@ const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const tilt = document.getElementById("tilt");
 const floaters = [...document.querySelectorAll("[data-speed]")];
-const rows = [...document.querySelectorAll("[data-drift]")];
-for (const r of rows) r.innerHTML += r.innerHTML;   // twice as long, so neither edge ever shows
 const story = document.querySelector(".story");
 const steps = [...document.querySelectorAll(".step")], dots = [...document.querySelectorAll("#dots i")], shots = [...document.querySelectorAll("#storymac img")];
 let shown = 0;
@@ -418,10 +394,6 @@ function frame() {
       const r = f.parentElement.getBoundingClientRect();
       const base = f.style.transform.replace(/translate3d\([^)]*\)\s*/, "");
       f.style.transform = `translate3d(0, ${(r.top + r.height / 2 - vh / 2) * parseFloat(f.dataset.speed)}px, 0) ${base}`;
-    }
-    for (const r of rows) {
-      const b = r.getBoundingClientRect();
-      r.style.transform = `translate3d(${-r.scrollWidth / 4 + (b.top - vh) * .35 * r.dataset.drift}px, 0, 0)`;
     }
   }
   // words light up from a third of the way down the screen
