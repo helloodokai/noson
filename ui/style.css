@@ -127,6 +127,25 @@ input[type=range]::-webkit-slider-thumb {
 .room .mute { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: 0; transition: opacity .2s; }
 .room:hover .mute { opacity: .55; }
 .room .mute:hover { opacity: 1; }
+.room .acts { display: flex; gap: 10px; }
+
+/* a room's sound */
+.eq-panel { position: fixed; z-index: 30; width: 260px; padding: 14px 16px 12px; border-radius: 12px; display: grid; gap: 10px;
+  background: color-mix(in srgb, var(--base) 88%, transparent); -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(var(--on), .08); animation: rise .22s var(--ease) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+.eq-head { display: flex; justify-content: space-between; align-items: baseline; }
+.eq-head span { font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.eq-row { display: grid; grid-template-columns: 46px 1fr 26px; align-items: center; gap: 10px; font-size: 12px; }
+.eq-val { text-align: right; font-variant-numeric: tabular-nums; opacity: .7; }
+.eq-row input { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px; margin: 0; cursor: pointer;
+  background: linear-gradient(90deg, rgba(var(--on), .14) 0 calc(min(var(--at), 50%)), var(--accent) calc(min(var(--at), 50%)) calc(max(var(--at), 50%)), rgba(var(--on), .14) calc(max(var(--at), 50%))); }
+.eq-row input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.eq-foot { display: flex; justify-content: space-between; margin-top: 2px; }
+.eq-toggle, .eq-flat { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 20px; background: rgba(var(--on), .08); }
+.eq-toggle.on { background: var(--accent); color: #fff; }
+.eq-flat:disabled { opacity: .3; }
+.eq-note { font-size: 11px; opacity: .5; }
 .room.muted .vol { opacity: .3; }
 .room.muted .mute { opacity: 1; color: #ff6961; }
 .room.muted::before { background: rgba(var(--on), .05); }
@@ -441,3 +460,29 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
   .mm-plot { width: min(100cqi, 60vh); height: min(100cqi, 60vh); }
 }
 @media (prefers-reduced-motion: reduce) { .mm-plot .song.now { animation: none; } }
+
+/* a song the model named that MusicBrainz does not know */
+.song.unknown .what b { opacity: .45; }
+.song .flag { display: block; font-size: 10px; letter-spacing: .02em; color: #e8a26b; opacity: .85; margin-top: 2px; }
+
+/* covers in lists: an initial until the picture has decoded, then it fades in */
+.song .what.has-art { grid-template-columns: 34px minmax(0, 1fr); column-gap: 11px; align-items: center; }
+.song .what.has-art > :not(.thumb) { grid-column: 2; }
+.thumb { grid-row: 1 / span 3; width: 34px; height: 34px; border-radius: 4px; position: relative; overflow: hidden;
+  background: rgba(var(--on), .07) center / cover; }
+.thumb::after, .song .cover::after { content: attr(data-initial); position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 13px; font-weight: 600; font-style: normal; opacity: .3; transition: opacity .3s; }
+.song .cover { position: relative; overflow: hidden; }
+.thumb.in::after, .cover.in::after { opacity: 0; }
+.thumb.in, .song .cover.in { animation: art-in .45s ease both; }
+@keyframes art-in { from { filter: blur(6px); opacity: .4; } }
+
+.mm-peek { position: absolute; z-index: 2; display: flex; gap: 12px; align-items: center; width: 270px; padding: 10px; pointer-events: none;
+  border-radius: 10px; background: color-mix(in srgb, var(--base) 90%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(var(--on), .08), inset 3px 0 0 var(--mood); animation: rise .18s var(--ease) both; }
+.mm-peek .peek-art { width: 56px; height: 56px; flex: none; border-radius: 5px; }
+.peek-words { display: grid; min-width: 0; gap: 1px; }
+.peek-words b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.peek-words span, .peek-words small { font-size: 11px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.peek-words .peek-moods { color: var(--mood); opacity: .9; }
+.song:has(.what.has-art) { align-items: center; }

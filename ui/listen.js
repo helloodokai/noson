@@ -49,6 +49,7 @@ function renderHeard() {
     row.append(el("time", "", x.at.slice(11)));
     const what = el("div", "what");
     what.append(el("b", "", x.title), el("span", "", [x.artist, x.album].filter(Boolean).join(" · ")));
+    withThumb(what, x);
     const from = el("span", "from", [x.rooms, x.source].filter(Boolean).join(" · "));
     const read = el("button", "act", "Notes");
     read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
@@ -373,7 +374,8 @@ async function showPictures(track) {
   notes.frame = 0;
   showFrame();
   if (!track.artist) return;
-  const pics = await vow.pictures(track.artist).catch(() => []);
+  const all = await vow.pictures(track.artist).catch(() => []);
+  const pics = (await Promise.all(all.map(async p => ((await decodes(p.src)) ? p : null)))).filter(Boolean);
   if (!sameTrack(track, notes.track)) return;
   notes.frames = notes.frames.concat(pics);
   if (!cover && pics.length) showFrame();

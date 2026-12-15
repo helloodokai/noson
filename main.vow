@@ -15,6 +15,7 @@ import "heard";
 import "notes";
 import "card";
 import "moodmap";
+import "musicbrainz";
 import "pictures";
 import "playlist";
 import "update";
@@ -175,6 +176,51 @@ pub fn set_volume(host: str, volume: i64) -> bool
 pub fn set_mute(host: str, muted: bool) -> bool requires private_ip(host) uses Net {
     let m = if muted { "1" } else { "0" };
     return send(host, Service.Rendering, "SetMute", f"{zero()}<Channel>Master</Channel><DesiredMute>{m}</DesiredMute>");
+}
+
+// --- a room's sound: bass and treble from -10 to 10, and loudness (the speaker keeps them itself) ---
+
+pub struct Eq { bass: i64, treble: i64, loudness: bool, ok: bool, }
+
+// A room's sound from the speaker's three answers; ok is false until eq() sees all three arrive.
+fn eq_from(bass: str, treble: str, loud: str) -> Eq
+  example eq_from("<CurrentBass>-3</CurrentBass>", "<CurrentTreble>4</CurrentTreble>", "").bass == -3
+  example eq_from("", "<CurrentTreble>4</CurrentTreble>", "").treble == 4
+  example eq_from("", "", "<CurrentLoudness>1</CurrentLoudness>").loudness
+{
+    return Eq { bass: int_tag(bass, "CurrentBass"), treble: int_tag(treble, "CurrentTreble"),
+                loudness: tag_text(loud, "CurrentLoudness") == "1", ok: false, };
+}
+
+pub fn eq(host: str) -> Eq requires private_ip(host) uses Net timeout 3 {
+    var reqs = list(HttpRequest);
+    reqs.push(soap_request(host, Service.Rendering, "GetBass", zero()));
+    reqs.push(soap_request(host, Service.Rendering, "GetTreble", zero()));
+    reqs.push(soap_request(host, Service.Rendering, "GetLoudness", f"{zero()}<Channel>Master</Channel>"));
+    let rs = http_all(reqs);
+    var e = eq_from(rs[0].body, rs[1].body, rs[2].body);
+    e.ok = rs[0].ok and rs[1].ok and rs[2].ok;
+    return e;
+}
+
+pub fn set_bass(host: str, level: i64) -> bool
+  requires private_ip(host) and level >= -10 and level <= 10
+  uses Net
+{
+    return send(host, Service.Rendering, "SetBass", f"{zero()}<DesiredBass>{level}</DesiredBass>");
+}
+
+pub fn set_treble(host: str, level: i64) -> bool
+  requires private_ip(host) and level >= -10 and level <= 10
+  uses Net
+{
+    return send(host, Service.Rendering, "SetTreble", f"{zero()}<DesiredTreble>{level}</DesiredTreble>");
+}
+
+pub fn set_loudness(host: str, on: bool) -> bool requires private_ip(host) uses Net {
+    var v = "0";
+    if on { v = "1"; }
+    return send(host, Service.Rendering, "SetLoudness", f"{zero()}<Channel>Master</Channel><DesiredLoudness>{v}</DesiredLoudness>");
 }
 
 // --- grouping (host is the room that moves) ---
@@ -676,6 +722,16 @@ pub fn mood_start(energy: i64, brightness: i64, near: str) -> NotesStart uses En
 // The songs in the model's answer so far.
 pub fn mood_songs_from(answer: str, near: str) -> List[PlaylistSong] uses Alloc {
     return mood_picks(answer, near);
+}
+
+// Whether MusicBrainz knows a song the model named: SONG_FOUND, SONG_MISSING, or SONG_UNCHECKED if it could not
+// say (the page asks at most once a second, as MusicBrainz asks).
+pub fn song_known(title: str, artist: str) -> i64 uses Net("musicbrainz.org") timeout 12
+  requires title.len > 0
+{
+    let agent = list_of([f"User-Agent: Noson/{version()} ( https://helloodokai.github.io/noson/ )", "Accept: application/json"]);
+    let r = http_request("GET", mb_search_url(title, artist), agent, "");
+    return mb_verdict(r.ok, r.body, artist);
 }
 
 // Keeps finished notes and who wrote them, so the track's notes open at once next time; a saved song keeps them

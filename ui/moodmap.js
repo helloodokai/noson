@@ -81,6 +81,8 @@ function plot() {
     svg("title", {}, dot).textContent = `${s.title}${s.artist ? `, ${s.artist}` : ""} · ${s.card.genre}`;
     dot.onpointerdown = e => e.stopPropagation();
     dot.onclick = () => openNotes(asTrack(s), false);
+    dot.onpointerenter = () => peek(s, dot);
+    dot.onpointerleave = () => { $("mm-peek").hidden = true; };
     s.fresh = false;
   }
 
@@ -105,13 +107,29 @@ function plot() {
   return box;
 }
 
+// a song's card beside its dot: cover, name, and how the model heard it
+function peek(s, dot) {
+  const card = $("mm-peek"), area = $("mm-area").getBoundingClientRect(), d = dot.getBoundingClientRect();
+  const words = el("div", "peek-words");
+  words.append(el("b", "", s.title), el("span", "", s.artist),
+               el("small", "", [s.card.genre, s.card.style, s.card.era].filter(Boolean).join(" · ")));
+  if (s.card.moods && s.card.moods.length) words.append(el("small", "peek-moods", s.card.moods.join(", ")));
+  card.replaceChildren(thumb(s, "thumb peek-art"), words);
+  card.style.setProperty("--mood", readable(s.card.colour) || "var(--accent)");
+  card.hidden = false;
+  const x = d.left - area.left + d.width / 2, y = d.top - area.top;
+  card.style.left = `${Math.max(0, Math.min(area.width - card.offsetWidth, x - card.offsetWidth / 2))}px`;
+  card.style.top = `${y - card.offsetHeight - 10 < 0 ? y + d.height + 10 : y - card.offsetHeight - 10}px`;
+}
+
 // ---------- the side: the spot, your songs near it, new songs for it ----------
 
 function songRow(s, open) {
   const row = el("li", "song track");
   const what = el("div", "what");
   what.append(el("b", "", s.title), el("span", "", s.artist));
-  row.append(what);
+  row.append(withThumb(what, s));
+  if (!open) markKnown(row, s);
   if (open) {
     const b = el("button", "act", "Notes");
     b.onclick = () => openNotes(asTrack(s), false);
@@ -153,7 +171,10 @@ function renderMoodMap() {
   const area = $("mm-area");
   if (!all) area.replaceChildren(el("p", "empty", "Nothing heard yet. Songs that play on your speakers are placed here by how they feel."));
   else {
-    area.replaceChildren(plot());
+    const card = el("div", "mm-peek");
+    card.id = "mm-peek";
+    card.hidden = true;
+    area.replaceChildren(plot(), card);
     if (!on && !mm.mapping) area.append(el("p", "mm-hint", `The model sizes up each song to place it. Choose “Place ${left} more” to start.`));
   }
   renderSpot();
@@ -209,6 +230,7 @@ async function findMoodPicks() {
     if (whole.split("\n").length !== lines || p.done) {
       lines = whole.split("\n").length;
       mm.picks = await vow.mood_songs_from(whole, mm.near);
+      checkSongs(mm.picks, renderSpot);
     }
     if (p.done) { mm.stream = 0; if (p.error) mm.error = p.error; }
     renderSpot();

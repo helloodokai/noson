@@ -1,0 +1,48 @@
+// Checking a song the model named against MusicBrainz, the open music encyclopedia (free, no key; it asks for a
+// User-Agent that names the app, and at most one request a second). Pure: the ask and reading the answer.
+
+pub const SONG_FOUND: i64 = 1;
+pub const SONG_MISSING: i64 = 0;
+pub const SONG_UNCHECKED: i64 = -1;
+
+// Quotes and backslashes would break the search's own quoting, so they go.
+fn mb_term(s: str) -> str uses Alloc
+  example mb_term(" \"Go!\" ") == "Go!"
+{
+    return s.replace("\"", "").replace("\\", "").trim();
+}
+
+// The search for a recording by title and artist, best match only.
+pub fn mb_search_url(title: str, artist: str) -> str uses Alloc
+  requires title.len > 0
+  example mb_search_url("Go!", "PSB").starts_with("https://musicbrainz.org/ws/2/recording?query=recording%3A%22Go%21%22%20AND%20artist%3A%22PSB%22")
+  example not mb_search_url("Go!", "").contains("artist")
+{
+    var q = f"recording:\"{mb_term(title)}\"";
+    if mb_term(artist).len > 0 { q = f"{q} AND artist:\"{mb_term(artist)}\""; }
+    return f"https://musicbrainz.org/ws/2/recording?query={url_encode(q)}&limit=1&fmt=json";
+}
+
+// Whether the answer shows the song: a strong match by an artist of that name. Anything that is not an
+// answer (a refusal for going too fast, an outage) is SONG_UNCHECKED, never SONG_MISSING.
+pub fn mb_verdict(ok: bool, body: str, artist: str) -> i64 uses Alloc
+  example mb_verdict(true, "{\"count\": 0, \"recordings\": []}", "X") == SONG_MISSING
+  example mb_verdict(true, "{\"count\": 3, \"recordings\": [{\"score\": 100, \"artist-credit\": [{\"name\": \"The Beatles\"}]}]}", "Beatles") == SONG_FOUND
+  example mb_verdict(true, "{\"count\": 3, \"recordings\": [{\"score\": 100, \"artist-credit\": [{\"name\": \"Someone Else\"}]}]}", "Beatles") == SONG_MISSING
+  example mb_verdict(true, "{\"count\": 3, \"recordings\": [{\"score\": 60, \"artist-credit\": [{\"name\": \"Beatles\"}]}]}", "Beatles") == SONG_MISSING
+  example mb_verdict(false, "", "X") == SONG_UNCHECKED
+  example mb_verdict(true, "<html>busy</html>", "X") == SONG_UNCHECKED
+{
+    if not ok or not json_has(body, "count") { return SONG_UNCHECKED; }
+    if json_i64(body, "count", 0) == 0 or json_i64(body, "recordings.0.score", 0) < 90 { return SONG_MISSING; }
+    let want = to_lower(mb_term(artist));
+    if want.len == 0 { return SONG_FOUND; }
+    let n = json_len(body, "recordings.0.artist-credit");
+    var i = 0;
+    while i < n {
+        let got = to_lower(json_str(body, f"recordings.0.artist-credit.{i}.name", ""));
+        if got.len > 0 and (got.contains(want) or want.contains(got)) { return SONG_FOUND; }
+        i += 1;
+    }
+    return SONG_MISSING;
+}

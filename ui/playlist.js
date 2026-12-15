@@ -61,6 +61,7 @@ async function pollPlaylist() {
     if (lines !== list.lines || p.done) {              // read the songs once a line is complete
       list.lines = lines;
       list.songs = await vow.playlist_songs(list.track.title, list.track.artist, whole);
+      checkSongs(list.songs.slice(1), renderPlaylist);
     }
     if (p.text || p.done) renderPlaylist();
   } catch (e) {
@@ -100,7 +101,8 @@ function renderPlaylist() {
     row.append(el("span", "n", String(i + 1)));
     const what = el("div", "what");
     what.append(el("b", "", s.title), el("span", "", s.artist));
-    row.append(what);
+    row.append(withThumb(what, s));
+    if (i > 0) markKnown(row, s);
     for (const [service, name] of [["spotify", "Spotify"], ["apple", "Apple Music"]]) {
       const b = el("button", "act", name);
       b.onclick = () => vow.open_link(findLink(service, s)).catch(() => {});

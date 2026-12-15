@@ -47,7 +47,7 @@ function picture(url) {
   if (!url) return "";
   const got = art.get(url);
   if (typeof got === "string") return got;
-  if (!got) art.set(url, vow.art(url).catch(() => "").then(d => { art.set(url, d); render(); return d; }));
+  if (!got) art.set(url, vow.art(url).catch(() => "").then(decodes).then(d => { art.set(url, d); render(); return d; }));
   return "";
 }
 
@@ -194,7 +194,13 @@ function roomTile(r, g) {
   const mute = el("button", "mute", r.muted ? "Muted" : "Mute");
   mute.onpointerdown = e => e.stopPropagation();
   mute.onclick = () => { r.muted = !r.muted; renderHouse(); act(vow.set_mute(r.host, r.muted)); };
-  row.append(mute);
+  const tune = el("button", "mute eq-btn", "EQ");
+  tune.setAttribute("aria-label", `${r.name}'s bass, treble and loudness`);
+  tune.onpointerdown = e => e.stopPropagation();
+  tune.onclick = () => ($("eq").hidden || eqState.room?.id !== r.id ? openEq(r, tune) : closeEq());
+  const acts = el("span", "acts");
+  acts.append(tune, mute);
+  row.append(acts);
   tile.append(row);
   if (g.rooms.length > 1) {
     const out = el("button", "eject");
@@ -315,15 +321,7 @@ function keepSong() {
 
 // A saved song's album art, kept with it; read once per song
 const covers = new Map();
-function coverOf(x) {
-  const key = `${x.title}\n${x.artist}`;
-  const box = el("i", "cover");
-  const show = d => { if (d) box.style.backgroundImage = `url("${d}")`; };
-  const got = covers.get(key);
-  if (typeof got === "string") show(got);
-  else (got || covers.set(key, vow.cover(x.title, x.artist).catch(() => "").then(d => { covers.set(key, d); return d; })).get(key)).then(show);
-  return box;
-}
+function coverOf(x) { return thumb(x, "cover"); }   // art.js
 
 async function exportSongs(format) {
   const path = await vow.export_songs(format).catch(e => "");
