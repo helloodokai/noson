@@ -608,33 +608,42 @@ pub fn export_playlist(format: str, title: str, artist: str, answer: str) -> str
 
 // --- a sound card for the track: genre, era, moods and six scores, by the same model ---
 
-// The card as JSON (see card_from), or why there is none: "connect" or "model" if Settings has no model yet,
-// else what went wrong. Kept from before if it was made already; else the model is asked without web search or
-// thinking, since a quick judgement is the point, and the card is kept.
-pub struct CardAnswer { card: str, error: str, }
-
-pub fn sound_card(title: str, artist: str, album: str, source: str) -> CardAnswer uses Env, Fs, Secret, Model timeout 90
+// The track's sound card if one was made before, else "".
+pub fn kept_card(title: str, artist: str) -> str uses Env, Fs(read)
   requires title.len > 0
 {
-    let key = track_key(title, artist);
-    var kept = try_read_file(saved_card_file(title, artist), "");
-    if kept.len == 0 { kept = try_read_file(card_file(key), ""); }
-    if kept.len > 0 { return CardAnswer { card: kept, error: "", }; }
+    let saved = try_read_file(saved_card_file(title, artist), "");
+    if saved.len > 0 { return saved; }
+    return try_read_file(card_file(track_key(title, artist)), "");
+}
+
+// Starts the model on the track's sound card, as a stream so nothing else waits on it (read it with
+// stream_poll, then keep_card); "connect" or "model" in error if Settings has no model yet. No web search or thinking: a quick judgement is the point.
+pub fn card_start(title: str, artist: str, album: str, source: str) -> NotesStart uses Env, Fs(read), Secret, Model
+  requires title.len > 0
+{
     let s = ai_settings();
-    if not s.connected { return CardAnswer { card: "", error: "connect", }; }
-    if s.model.len == 0 { return CardAnswer { card: "", error: "model", }; }
+    if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
+    if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
     let chat = chat_think(chat_model(chat_new(card_system()), model_spec(s)), false);
-    let t = chat_turn(chat_add(chat, "user", card_prompt(title, artist, album, source)), list(str));
-    if t.stop == "error" { return CardAnswer { card: "", error: t.text, }; }
-    let card = card_from(t.text);
-    if card.len == 0 { return CardAnswer { card: "", error: "The model's answer was not a card.", }; }
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", card_prompt(title, artist, album, source))), cached: "",
+                        error: "", by: written_by(s, false), };
+}
+
+// The model's finished answer as a tidy card (see card_from), kept beside the track's notes and, for a saved
+// song, with the list; "" if the answer was not a card.
+pub fn keep_card(title: str, artist: str, answer: str) -> str uses Env, Fs
+  requires title.len > 0
+{
+    let card = card_from(answer);
+    if card.len == 0 { return ""; }
     make_dir(f"{cache_dir()}/notes");
-    write_file(card_file(key), card);
+    write_file(card_file(track_key(title, artist)), card);
     if is_saved(title, artist) {
         make_dir(f"{config_dir()}/song-notes");
         write_file(saved_card_file(title, artist), card);
     }
-    return CardAnswer { card: card, error: "", };
+    return card;
 }
 
 // Keeps finished notes and who wrote them, so the track's notes open at once next time; a saved song keeps them

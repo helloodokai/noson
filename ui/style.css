@@ -268,6 +268,18 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .radar .shape circle { fill: currentColor; }
 @keyframes grow { from { transform: scale(0) rotate(-40deg); opacity: 0; } }
 .sound.waiting .radar .grid { animation: breathe 1.6s ease-in-out infinite; }
+.radar .sweep { transform-box: view-box; transform-origin: center; animation: spin 1.8s linear infinite; }
+.radar .sweep path { fill: var(--accent); opacity: .22; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sound .bone { display: block; height: 12px; width: 120px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(var(--on), .07) 30%, rgba(var(--on), .16) 50%, rgba(var(--on), .07) 70%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite; }
+.sound .bone.wide { width: 180px; height: 14px; }
+.sound .bone.short { width: 80px; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.spinner { display: inline-block; width: 12px; height: 12px; margin-right: 9px; vertical-align: -1px; border-radius: 50%;
+  border: 1.5px solid rgba(var(--on), .2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .radar .sweep, .sound .bone, .spinner { animation-duration: 4s; } }
 @keyframes breathe { 50% { stroke: rgba(var(--on), .32); } }
 .sound .about { display: grid; gap: 6px; min-width: 0; }
 .sound .genre { font-size: 14px; }

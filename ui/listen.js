@@ -136,16 +136,39 @@ async function moreNotes() {
 
 const SCORES = [["energy", "Energy"], ["brightness", "Bright"], ["dance", "Dance"], ["acoustic", "Acoustic"], ["vocals", "Vocal"], ["tempo", "Tempo"]];
 
+// A model on this Mac does one thing at a time well, so there the card waits for the notes to finish;
+// a model in the cloud writes both at once.
+const onThisMachine = s => s.provider === "ollama" && !/ollama\.com/.test(s.address);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
 async function loadCard(track) {
   Object.assign(notes, { card: null, carding: true });
   renderCard();
-  let a;
-  try { a = await vow.sound_card(track.title, track.artist, track.album, track.source); }
-  catch (e) { a = { card: "", error: String(e.message || e) }; }
-  if (!sameTrack(track, notes.track)) return;
-  try { notes.card = a.card ? JSON.parse(a.card) : null; } catch (_) { notes.card = null; }
-  notes.carding = false;
-  renderCard();
+  const here = () => sameTrack(track, notes.track) && !$("notes").hidden;
+  const done = card => {
+    if (!sameTrack(track, notes.track)) return;
+    try { notes.card = card ? JSON.parse(card) : null; } catch (_) { notes.card = null; }
+    notes.carding = false;
+    renderCard();
+  };
+  try {
+    const kept = await vow.kept_card(track.title, track.artist);
+    if (kept) return done(kept);
+    if (onThisMachine(await vow.ai_settings())) {
+      while (here() && (notes.stream || !notes.done)) await wait(400);
+    }
+    if (!here()) return;
+    const s = await vow.card_start(track.title, track.artist, track.album, track.source);
+    if (!s.stream) return done("");
+    let answer = "";
+    for (;;) {
+      if (!here()) { vow.stream_stop(s.stream).catch(() => {}); return; }
+      const p = await vow.stream_poll(s.stream);
+      answer += p.text;
+      if (p.done) return done(p.error ? "" : await vow.keep_card(track.title, track.artist, answer));
+      await wait(250);
+    }
+  } catch (_) { done(""); }
 }
 
 const svg = (tag, attrs, parent) => {
@@ -183,6 +206,10 @@ function radar(scores, colour) {
     const [lx, ly] = at(i, 12.9);
     svg("text", { x: lx, y: ly + 3, "text-anchor": "middle" }, box).textContent = name;
   });
+  if (!scores) {
+    const sweep = svg("g", { class: "sweep" }, box);
+    svg("path", { d: `M${c},${c} L${c},${c - r} A${r},${r} 0 0 1 ${c + r * Math.sin(Math.PI / 3)},${c - r * Math.cos(Math.PI / 3)} Z` }, sweep);
+  }
   if (scores) {
     const g = svg("g", { class: "shape", style: `--mood: ${readable(colour) || "var(--accent)"}` }, box);
     svg("polygon", { points: SCORES.map(([k], i) => at(i, scores[k]).join(",")).join(" ") }, g);
@@ -207,7 +234,10 @@ function renderCard() {
     if (k.for.length) about.append(el("p", "small", `Good for ${k.for.join(", ")}`));
     if (k.instruments.length) about.append(el("p", "small", k.instruments.join(", ")));
     if (!k.known) about.append(el("p", "small guess", "A guess from the artist and album"));
-  } else about.append(el("p", "small", "Sizing it up..."));
+  } else {
+    about.setAttribute("aria-label", "Sizing up the sound");
+    about.append(el("span", "bone wide"), el("span", "bone"), el("span", "bone short"), el("p", "small", "Sizing up the sound..."));
+  }
   box.replaceChildren(radar(k && k.scores, k && k.colour), about);
 }
 
@@ -269,7 +299,11 @@ function renderNotes() {
     const p = el("p", "aside", WHY[notes.error] || `The notes stopped: ${notes.error}`);
     if (WHY[notes.error]) { const b = el("button", "pill", "Open Settings"); b.onclick = openSettings; p.append(" ", b); }
     prose.append(p);
-  } else if (!notes.text && !notes.done) prose.append(el("p", "aside waiting", notes.paused ? "Paused." : notes.thinking ? "Thinking it over..." : "Listening, reading up..."));
+  } else if (!notes.text && !notes.done) {
+    const p = el("p", "aside waiting", notes.paused ? "Paused." : notes.thinking ? "Thinking it over..." : "Listening, reading up...");
+    if (!notes.paused) p.prepend(el("span", "spinner"));
+    prose.append(p);
+  }
   $("notes-status").textContent = notes.paused ? "Paused" : notes.thinking ? "Thinking" : notes.stream ? "Writing" : "";
   $("notes-pause").hidden = notes.done && !notes.stream;
   $("notes-pause").textContent = notes.paused ? "Continue" : "Pause";
