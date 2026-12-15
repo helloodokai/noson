@@ -15,7 +15,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Now playing**: album art, the room or group, volume for each room, drag rooms together to group them.
 - **Menu bar player**: play, skip and volume without opening the window.
 - **Favourites**: your Sonos favourites, one click to play.
-- **Open in Spotify or Apple Music**: every song in Heard, Saved, playlists and the mood map has a small icon that opens it in your service. Pick Spotify, Apple Music or both in Settings.
+- **Open in Spotify or Apple Music**: every song in Heard, Saved, playlists and the mood map has a small icon that opens it in the Spotify or Music app (Apple Music at the song itself), or on the web when the app isn't installed. Pick Spotify, Apple Music or both in Settings.
 - **Room sound**: bass, treble and loudness for each room. The speaker keeps them, so they hold in every app.
 - **Saved songs**: keep what you like with its album art and notes; export as CSV or text.
 - **Heard**: a log of everything that played, to go back to.
@@ -23,7 +23,8 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
   about the track as it plays, with sources and pictures of the artist. You can pause it at any time.
 - **Sound card** (optional): beside the notes, the same model sizes the track up: genre and style, era,
   three moods, and a radar of energy, brightness, danceability, acoustic, vocals and tempo. It's the model's
-  judgement from what it knows, not a measurement of the audio.
+  judgement, guided by the song's measured tempo, genres and year from [Deezer](https://developers.deezer.com)'s
+  open catalogue, which the card also shows.
 - **Mood map** (optional): every song you've heard, placed by its sound card, brightness across and energy up.
   Drag the dot to a feel to see your songs near it, and ask the model for new ones there.
   Songs the model names are checked against [MusicBrainz](https://musicbrainz.org); any it doesn't know are marked.

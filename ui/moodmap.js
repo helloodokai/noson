@@ -1,6 +1,6 @@
 /* The mood map: every song heard, placed by its sound card (brightness across, energy up). Drag the dot to a
    feel to see your own songs near it, and ask the model for new ones there. Uses listen.js's askCard, readable,
-   svg, wait and openNotes, and playlist.js's findLink. */
+   svg, wait and openNotes, and playlist.js's serviceLinks. */
 
 const mm = {
   songs: [],          // [{title, artist, album, source, plays, card}], card parsed or null
@@ -168,7 +168,7 @@ function peek(s, dot) {
   const card = $("mm-peek"), area = $("mm-area").getBoundingClientRect(), d = dot.getBoundingClientRect();
   const words = el("div", "peek-words");
   words.append(el("b", "", s.title), el("span", "", s.artist),
-               el("small", "", [s.card.genre, s.card.style, s.card.era].filter(Boolean).join(" · ")));
+               el("small", "", [s.card.genre, s.card.style, s.card.era, s.card.facts && s.card.facts.bpm ? `${s.card.facts.bpm} BPM` : ""].filter(Boolean).join(" · ")));
   if (s.card.moods && s.card.moods.length) words.append(el("small", "peek-moods", s.card.moods.join(", ")));
   card.replaceChildren(thumb(s, "thumb peek-art"), words);
   card.style.setProperty("--mood", readable(s.card.colour) || "var(--accent)");

@@ -239,6 +239,15 @@ function renderCard() {
     const moods = el("p", "moods");
     for (const m of k.moods) moods.append(el("span", "", m));
     about.append(line, moods);
+    const f = k.facts;
+    if (f && (f.bpm || f.tags.length)) {
+      const measured = el("p", "measured");
+      measured.dataset.tip = "From Deezer's catalogue";
+      if (f.bpm) measured.append(el("span", "bpm", `${f.bpm} BPM`));
+      for (const t of f.tags) measured.append(el("span", "", t));
+      measured.append(el("small", "", "Deezer"));
+      about.append(measured);
+    }
     if (k.for.length) about.append(el("p", "small", `Good for ${k.for.join(", ")}`));
     if (k.instruments.length) about.append(el("p", "small", k.instruments.join(", ")));
     if (!k.known) about.append(el("p", "small guess", "A guess from the artist and album"));

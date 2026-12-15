@@ -72,11 +72,6 @@ async function pollPlaylist() {
   }
 }
 
-function findLink(service, s) {
-  const q = encodeURIComponent(`${s.title} ${s.artist}`.trim());
-  return service === "spotify" ? `https://open.spotify.com/search/${q}` : `https://music.apple.com/search?term=${q}`;
-}
-
 // Where songs open, from Settings: "spotify", "apple" or "both"
 let musicService = "both";
 function showService() {
@@ -94,7 +89,7 @@ for (const b of document.querySelectorAll("#music-service button")) {
 }
 const SERVICES = [["spotify", "Spotify"], ["apple", "Apple Music"]];
 
-// a song's way out to the chosen service: an icon for each, opening its search for the song
+// a song's way out to the chosen service: an icon for each, opening the song in the app (or on the web)
 function serviceLinks(s) {
   const box = el("span", "services");
   for (const [service, name] of SERVICES) {
@@ -103,7 +98,7 @@ function serviceLinks(s) {
     b.dataset.tip = `Open in ${name}`;
     b.setAttribute("aria-label", `Open “${s.title}” in ${name}`);
     b.innerHTML = `<svg aria-hidden="true"><use href="#i-${service}"/></svg>`;
-    b.onclick = e => { e.stopPropagation(); vow.open_link(findLink(service, s)).catch(() => {}); };
+    b.onclick = e => { e.stopPropagation(); vow.open_song(service, s.title, s.artist).catch(() => {}); };
     box.append(b);
   }
   return box;

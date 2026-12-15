@@ -14,6 +14,7 @@ import "songs";
 import "heard";
 import "notes";
 import "card";
+import "facts";
 import "moodmap";
 import "musicbrainz";
 import "pictures";
@@ -308,6 +309,7 @@ fn cache_dir() -> str uses Env, Alloc { return f"{home()}/.cache/noson"; }
 fn songs_file() -> str uses Env, Alloc { return f"{config_dir()}/songs.csv"; }
 fn heard_file() -> str uses Env, Alloc { return f"{config_dir()}/heard.csv"; }
 fn settings_file() -> str uses Env, Alloc { return f"{config_dir()}/model.txt"; }
+fn facts_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.facts.json"; }
 fn service_file() -> str uses Env, Alloc { return f"{config_dir()}/service.txt"; }
 fn notes_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.md"; }
 fn pictures_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/pictures/{key}.json"; }
@@ -667,15 +669,42 @@ pub fn kept_card(title: str, artist: str) -> str uses Env, Fs(read)
 
 // Starts the model on the track's sound card, as a stream so nothing else waits on it (read it with
 // stream_poll, then keep_card); "connect" or "model" in error if Settings has no model yet. No web search or thinking: a quick judgement is the point.
-pub fn card_start(title: str, artist: str, album: str, source: str) -> NotesStart uses Env, Fs(read), Secret, Model
+pub fn card_start(title: str, artist: str, album: str, source: str) -> NotesStart
+  uses Env, Fs, Secret, Model, Net("api.deezer.com") timeout 12
   requires title.len > 0
 {
     let s = ai_settings();
     if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
     if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
     let chat = chat_think(chat_model(chat_new(card_system()), model_spec(s)), false);
-    return NotesStart { stream: chat_stream(chat_add(chat, "user", card_prompt(title, artist, album, source))), cached: "",
+    let prompt = card_prompt(title, artist, album, source, song_facts(title, artist));
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", prompt)), cached: "",
                         error: "", by: written_by(s, false), };
+}
+
+// The song's facts from Deezer (see facts.vow), kept beside its notes; "" if Deezer could not be reached, to try
+// again next time. A song Deezer does not have is kept as empty facts, so it is not asked again.
+fn song_facts(title: str, artist: str) -> str uses Env, Fs, Net("api.deezer.com") timeout 10
+  requires title.len > 0
+{
+    let file = facts_file(track_key(title, artist));
+    let kept = try_read_file(file, "");
+    if kept.len > 0 { return kept; }
+    let search = http_request("GET", deezer_search_url(title, artist), list(str), "");
+    if not search.ok { return ""; }
+    let ids = deezer_pick(search.body, artist).split(" ");
+    var facts = facts_from("{}", "{}");
+    if ids.len == 2 {
+        var asks = list(HttpRequest);
+        asks.push(HttpRequest { method: "GET", url: f"https://api.deezer.com/track/{ids[0]}", headers: list(str), body: "", });
+        asks.push(HttpRequest { method: "GET", url: f"https://api.deezer.com/album/{ids[1]}", headers: list(str), body: "", });
+        let got = http_all(asks);
+        if not got[0].ok { return ""; }
+        facts = facts_from(got[0].body, got[1].body);
+    }
+    make_dir(f"{cache_dir()}/notes");
+    write_file(file, facts);
+    return facts;
 }
 
 // The model's finished answer as a tidy card (see card_from), kept beside the track's notes and, for a saved
@@ -683,7 +712,7 @@ pub fn card_start(title: str, artist: str, album: str, source: str) -> NotesStar
 pub fn keep_card(title: str, artist: str, answer: str) -> str uses Env, Fs
   requires title.len > 0
 {
-    let card = card_from(answer);
+    let card = card_with_facts(card_from(answer), try_read_file(facts_file(track_key(title, artist)), ""));
     if card.len == 0 { return ""; }
     make_dir(f"{cache_dir()}/notes");
     write_file(card_file(track_key(title, artist)), card);
@@ -777,6 +806,40 @@ pub fn open_link(url: str) -> bool uses Env, Proc
     if env("OS", "") == "Windows_NT" { run(f"start \"\" \"{url}\""); }
     else { run(f"open {shell_quote(url)} 2>/dev/null || xdg-open {shell_quote(url)}"); }
     return last_status() == 0;
+}
+
+// Opens an app's own link (spotify:..., music://...); false if no app on this computer takes it.
+fn open_in_app(uri: str) -> bool uses Env, Proc
+  requires not uri.contains("\"")
+{
+    let scheme = uri.split(":")[0];
+    if env("OS", "") == "Windows_NT" {
+        run(f"reg query HKCR\\{scheme} >nul 2>&1");
+        if last_status() != 0 { return false; }
+        run(f"start \"\" \"{uri}\"");
+        return last_status() == 0;
+    }
+    run(f"open {shell_quote(uri)} 2>/dev/null || xdg-open {shell_quote(uri)} 2>/dev/null");
+    return last_status() == 0;
+}
+
+// Opens the song in Spotify or Apple Music: in the app when it is on this computer (Apple Music at the song
+// itself, Spotify at its search for it), else on the web.
+pub fn open_song(service: str, title: str, artist: str) -> bool
+  uses Env, Proc, Net("itunes.apple.com") timeout 8
+  requires (service == "spotify" or service == "apple") and title.len > 0
+{
+    if service == "spotify" {
+        if open_in_app(spotify_app_url(title, artist)) { return true; }
+        return open_link(service_search_url(service, title, artist));
+    }
+    let r = http_request("GET", cover_search_url(title, artist), list(str), "");
+    var page = "";
+    if r.ok { page = apple_track_url(r.body, artist); }
+    if page.len == 0 { return open_link(service_search_url(service, title, artist)); }
+    let app = music_app_url(page);
+    if app.len > 0 and env("OS", "") != "Windows_NT" and open_in_app(app) { return true; }
+    return open_link(page);
 }
 
 // --- updates and support ---

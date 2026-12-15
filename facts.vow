@@ -1,0 +1,92 @@
+// Facts about a song from Deezer's open catalogue (no key needed): its measured tempo, the genres of its album
+// and its year. They go to the model with the sound card prompt and onto the card, so the card rests on data,
+// not only on the model's memory. Pure: main.vow fetches the pages.
+
+// Deezer's search for the song, best match first.
+pub fn deezer_search_url(title: str, artist: str) -> str uses Alloc
+  example deezer_search_url("Go!", "PSB") == "https://api.deezer.com/search?limit=5&q=artist%3A%22PSB%22%20track%3A%22Go%21%22"
+  example deezer_search_url("Go!", "") == "https://api.deezer.com/search?limit=5&q=Go%21"
+{
+    if artist.trim().len == 0 { return f"https://api.deezer.com/search?limit=5&q={url_encode(title.trim())}"; }
+    return f"https://api.deezer.com/search?limit=5&q={url_encode(f"artist:\"{artist.trim()}\" track:\"{title.trim()}\"")}";
+}
+
+// The track and album ids of the first result by the same artist (or the first result, when no artist was
+// given), as "track album"; "" if none.
+pub fn deezer_pick(search: str, artist: str) -> str uses Alloc
+  example deezer_pick("{\"data\":[{\"id\":1,\"artist\":{\"name\":\"X\"},\"album\":{\"id\":7}},{\"id\":2,\"artist\":{\"name\":\"psb\"},\"album\":{\"id\":8}}]}", "PSB") == "2 8"
+  example deezer_pick("{\"data\":[{\"id\":1,\"artist\":{\"name\":\"X\"},\"album\":{\"id\":7}}]}", "PSB") == ""
+  example deezer_pick("{\"data\":[{\"id\":1,\"artist\":{\"name\":\"X\"},\"album\":{\"id\":7}}]}", "") == "1 7"
+  example deezer_pick("{\"data\":[]}", "PSB") == ""
+{
+    let n = json_len(search, "data");
+    let want = to_lower(artist.trim());
+    for i in 0..n {
+        let name = to_lower(json_str(search, f"data.{i}.artist.name", ""));
+        if want.len == 0 or name == want or name.contains(want) or want.contains(name) and name.len > 0 {
+            return f"{json_i64(search, f"data.{i}.id", 0)} {json_i64(search, f"data.{i}.album.id", 0)}";
+        }
+    }
+    return "";
+}
+
+// The facts as JSON: {"bpm": whole beats a minute or 0 when unmeasured, "tags": [up to three genres], "year": "1998" or ""}.
+pub fn facts_from(track: str, album: str) -> str uses Alloc
+  example json_i64(facts_from("{\"bpm\":154.3,\"release_date\":\"1998-04-20\"}", "{}"), "bpm", 0) == 154
+  example json_str(facts_from("{\"bpm\":0}", "{\"release_date\":\"2005-05-23\"}"), "year", "") == "2005"
+  example json_str(facts_from("{}", "{\"genres\":{\"data\":[{\"name\":\"Electro\"},{\"name\":\"Pop\"}]}}"), "tags.1", "") == "Pop"
+  example facts_from("{}", "{}") == "{\"bpm\": 0, \"tags\": [], \"year\": \"\"}"
+{
+    let bpm = (json_f64(track, "bpm", 0.0) + 0.5) as i64;
+    var date = json_str(track, "release_date", "");
+    if date.len < 4 { date = json_str(album, "release_date", ""); }
+    var year = "";
+    if date.len >= 4 { year = date[0..4]; }
+    var tags = list(str);
+    let n = json_len(album, "genres.data");
+    for i in 0..n {
+        let g = json_str(album, f"genres.data.{i}.name", "").trim();
+        if g.len > 0 and tags.len < 3 { tags.push(json_quote(g)); }
+    }
+    return f"{{\"bpm\": {bpm}, \"tags\": [{facts_join(tags, ", ")}], \"year\": {json_quote(year)}}}";
+}
+
+// The facts as a line for the model; "" when there are none.
+pub fn facts_line(facts: str) -> str uses Alloc
+  example facts_line("{\"bpm\": 154, \"tags\": [\"Electro\"], \"year\": \"1998\"}") == "Measured by Deezer: 154 BPM (the felt pulse may be half or double this); genres: Electro; released 1998."
+  example facts_line("{\"bpm\": 0, \"tags\": [], \"year\": \"\"}") == ""
+  example facts_line("") == ""
+{
+    var parts = list(str);
+    let bpm = json_i64(facts, "bpm", 0);
+    if bpm > 0 { parts.push(f"{bpm} BPM (the felt pulse may be half or double this)"); }
+    var tags = list(str);
+    for i in 0..json_len(facts, "tags") { tags.push(json_str(facts, f"tags.{i}", "")); }
+    if tags.len > 0 { parts.push(f"genres: {facts_join(tags, ", ")}"); }
+    let year = json_str(facts, "year", "");
+    if year.len > 0 { parts.push(f"released {year}"); }
+    if parts.len == 0 { return ""; }
+    return f"Measured by Deezer: {facts_join(parts, "; ")}.";
+}
+
+// The card with the facts beside what the model said: {"...", "facts": {...}}.
+pub fn card_with_facts(card: str, facts: str) -> str uses Alloc
+  example json_i64(card_with_facts("{\"genre\": \"Jazz\"}", "{\"bpm\": 136, \"tags\": [], \"year\": \"\"}"), "facts.bpm", 0) == 136
+  example card_with_facts("{\"genre\": \"Jazz\"}", "") == "{\"genre\": \"Jazz\"}"
+  example card_with_facts("", "{\"bpm\": 1}") == ""
+{
+    let c = card.trim();
+    if c.len < 2 or not c.ends_with("}") or facts_line(facts).len == 0 { return card; }
+    return f"{c[0..c.len - 1]}, \"facts\": {facts.trim()}}}";
+}
+
+fn facts_join(items: List[str], sep: str) -> str uses Alloc
+  example facts_join(list_of(["a", "b"]), "; ") == "a; b"
+{
+    var out = "";
+    for x in items {
+        if out.len > 0 { out = f"{out}{sep}"; }
+        out = f"{out}{x}";
+    }
+    return out;
+}

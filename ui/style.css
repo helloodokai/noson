@@ -500,3 +500,9 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .service:hover { opacity: 1; background: rgba(var(--on), .08); }
 .service.spotify:hover { color: #1ed760; }
 .service.apple:hover { color: #fc5c74; }
+
+/* facts from Deezer on the sound card: measured, so drawn as plain outlines beside the model's mood chips */
+.measured { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0 2px; }
+.measured span { font-size: 11px; padding: 2px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(var(--on), .22); opacity: .8; }
+.measured .bpm { font-variant-numeric: tabular-nums; font-weight: 600; opacity: 1; }
+.measured small { font-size: 10px; opacity: .4; margin-left: 2px; }
