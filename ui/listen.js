@@ -314,7 +314,7 @@ $("update-check").onclick = async () => {
   b.disabled = false;
   if (u.error) { updateSaid(u.error); return; }
   if (!u.newer) { updateSaid(`You have the latest version (${u.current}).`); return; }
-  b.dataset.latest = u.latest; b.textContent = `Update to ${u.latest}`;
+  b.dataset.latest = u.latest; b.textContent = `Update to ${u.latest}`; b.classList.add("go");
   updateSaid(`Noson ${u.latest} is out. Your saved songs, notes and settings stay as they are.`);
 };
 

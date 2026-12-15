@@ -289,6 +289,10 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .settings input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .settings .ok { color: var(--accent); font-weight: 500; }
 .settings .clear { font-size: 12px; font-weight: 500; opacity: .6; }
+/* once there is an update, the button says so: filled, in the accent colour */
+.settings .clear.go { opacity: 1; color: rgba(0, 0, 0, .82); background: var(--accent); padding: 6px 14px; border-radius: 20px; font-weight: 600; }
+.settings .clear.go:hover { filter: brightness(1.1); }
+.settings .clear.go:disabled { opacity: .5; }
 .settings .clear:hover { opacity: 1; }
 .settings .clear.sure { opacity: 1; color: #ff6961; }
 
