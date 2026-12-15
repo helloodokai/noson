@@ -72,7 +72,11 @@ Noson is a [Vow](https://github.com/helloodokai/vow) program: `main.vow` and its
 vowc test main.vow                 # every example in the code
 vowc run main.vow --app            # run it
 vowc build main.vow --app --release -o Noson.app
+vowc run main.vow --app --target ios       # the same app on an iPhone, in the iOS Simulator (a Mac with Xcode)
+vowc build main.vow --app --target ios     # for your own iPhone, signed with your Xcode profile
 ```
+
+On a phone the rooms get their own view, and the speaker found last time is tried first.
 
 `vowc review *.vow` prints what every function is allowed to do: which hosts it may reach, which files
 it may touch, where a model is used.
