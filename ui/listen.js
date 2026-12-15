@@ -386,7 +386,8 @@ async function showPictures(track) {
   const all = await vow.pictures(track.artist).catch(() => []);
   const pics = (await Promise.all(all.map(async p => ((await decodes(p.src)) ? p : null)))).filter(Boolean);
   if (!sameTrack(track, notes.track)) return;
-  notes.frames = notes.frames.concat(pics);
+  const have = new Set(notes.frames.map(f => f.src));
+  notes.frames = notes.frames.concat(pics.filter(p => !have.has(p.src) && have.add(p.src)));
   if (!cover && pics.length) showFrame();
 }
 

@@ -265,8 +265,9 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .reading .backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 30%, color-mix(in srgb, var(--deep) 85%, transparent) 58%); }
 .plate { margin: 0; position: relative; display: grid; align-content: center; padding: 48px 20px 48px 48px; }
 .plate .photo { grid-area: 1 / 1; aspect-ratio: 1; width: 100%; max-height: calc(100vh - 160px); border-radius: 6px; background: center / cover no-repeat;
-  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .8); opacity: 0; transform: scale(1.02); transition: opacity 1.6s var(--ease), transform 9s linear; }
-.plate .photo.on { opacity: 1; transform: scale(1.06); }
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .8); opacity: 0; transform: scale(1.02); transition: opacity 1.6s var(--ease), transform 0s 1.6s; }
+/* the photo in front drifts slowly closer; the one leaving only fades, and is reset once it is out of sight */
+.plate .photo.on { opacity: 1; transform: scale(1.06); transition: opacity 1.6s var(--ease), transform 9s linear; }
 .plate figcaption { grid-area: 2 / 1; margin-top: 14px; display: grid; gap: 2px; min-height: 34px; }
 .plate figcaption span { font-size: 12px; opacity: .7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .plate figcaption small { font-size: 10px; opacity: .4; letter-spacing: .02em; }
@@ -474,7 +475,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
   font-size: 13px; font-weight: 600; font-style: normal; opacity: .3; transition: opacity .3s; }
 .song .cover { position: relative; overflow: hidden; }
 .thumb.in::after, .cover.in::after { opacity: 0; }
-.thumb.in, .song .cover.in { animation: art-in .45s ease both; }
+.thumb.fresh, .song .cover.fresh { animation: art-in .45s ease both; }   /* only as it first arrives */
 @keyframes art-in { from { filter: blur(6px); opacity: .4; } }
 
 .mm-peek { position: absolute; z-index: 2; display: flex; gap: 12px; align-items: center; width: 270px; padding: 10px; pointer-events: none;

@@ -55,8 +55,8 @@ function thumb(x, cls = "thumb") {
   box.dataset.initial = (x.artist || x.title || "?").trim().charAt(0).toUpperCase();
   const show = d => { if (d) { box.style.backgroundImage = `url("${d}")`; box.classList.add("in"); } };
   const got = covers.get(`${x.title}\n${x.artist}`);
-  if (typeof got === "string") show(got);
-  else { box.load = () => coverFor(x).then(show); seen.observe(box); }
+  if (typeof got === "string") show(got);          // already here: shown still, since lists are redrawn often
+  else { box.load = () => coverFor(x).then(d => { show(d); box.classList.add("fresh"); }); seen.observe(box); }
   return box;
 }
 
