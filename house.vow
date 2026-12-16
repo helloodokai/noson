@@ -1,0 +1,190 @@
+// The house as the page sees it: every group, what it is playing and every room's volume, read in one round of
+// requests and sent to the page as JSON. Pure: the requests are made and sent in main.vow.
+
+import "upnp";
+
+pub struct RoomView { id: str, name: str, host: str, volume: i64, muted: bool, answered: bool, }
+// answered is false when the group's speaker did not answer this time (asleep, or slow): its state and track are
+// then empty and mean nothing, so the page keeps what it last knew.
+pub struct GroupView {
+    id: str, host: str, state: str, track: Track, volume: i64, shuffle: bool, repeat: str, rooms: List[RoomView], answered: bool,
+}
+pub struct Home { speaker: str, groups: List[GroupView], error: str, }
+
+pub fn int_tag(xml: str, tag: str) -> i64
+  example int_tag("<CurrentVolume>22</CurrentVolume>", "CurrentVolume") == 22
+{
+    return parse_i64(tag_text(xml, tag), 0);
+}
+
+fn instance() -> str { return "<InstanceID>0</InstanceID>"; }
+
+fn group_example() -> List[Group] uses Alloc {
+    return list_of([Group { coordinator: "RINCON_A", rooms: list_of([Room { id: "RINCON_A", name: "Den", host: "10.0.0.2", },
+                                                                     Room { id: "RINCON_B", name: "Office", host: "10.0.0.3", }]), }]);
+}
+
+// How many requests house_requests makes: five a group and two a room.
+pub fn house_request_count(groups: List[Group]) -> i64
+  example house_request_count(group_example()) == 9
+{
+    var n = 0;
+    for g in groups { n += 5 + 2 * g.rooms.len; }
+    return n;
+}
+
+// What reads every group: five questions to its coordinator, then volume and mute for each of its rooms.
+pub fn house_requests(groups: List[Group]) -> List[HttpRequest] uses Alloc
+  example house_requests(group_example()).len == 9
+  example house_requests(group_example())[7].url == "http://10.0.0.3:1400/MediaRenderer/RenderingControl/Control"
+{
+    let channel = f"{instance()}<Channel>Master</Channel>";
+    var reqs = list(HttpRequest);
+    for g in groups {
+        let h = g.rooms[0].host;
+        reqs.push(soap_request(h, Service.Transport, "GetPositionInfo", instance()));
+        reqs.push(soap_request(h, Service.Transport, "GetMediaInfo", instance()));
+        reqs.push(soap_request(h, Service.Transport, "GetTransportInfo", instance()));
+        reqs.push(soap_request(h, Service.Transport, "GetTransportSettings", instance()));
+        reqs.push(soap_request(h, Service.GroupRendering, "GetGroupVolume", instance()));
+        for r in g.rooms {
+            reqs.push(soap_request(r.host, Service.Rendering, "GetVolume", channel));
+            reqs.push(soap_request(r.host, Service.Rendering, "GetMute", channel));
+        }
+    }
+    return reqs;
+}
+
+// The answer for a request that was not sent, because its speaker is resting after it last did not answer.
+pub fn no_answer() -> HttpResponse uses Alloc
+  example no_answer().ok == false
+{
+    return HttpResponse { status: 0, ok: false, body: "", headers: "", error: "resting", ms: 0, };
+}
+
+// The house from house_requests' answers, in the same order.
+pub fn home_of(speaker: str, groups: List[Group], rs: List[HttpResponse]) -> Home uses Alloc
+  requires rs.len == house_request_count(groups)
+  example home_of("10.0.0.2", group_example(), list_of([no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer()])).groups[0].answered == false
+  example home_of("10.0.0.2", group_example(), list_of([no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer()])).groups[0].rooms.len == 2
+{
+    var views = list(GroupView);
+    var i = 0;
+    for g in groups {
+        let h = g.rooms[0].host;
+        let mode = tag_text(rs[i + 3].body, "PlayMode");
+        var rooms = list(RoomView);
+        var j = i + 5;
+        for r in g.rooms {
+            rooms.push(RoomView {
+                id: r.id, name: r.name, host: r.host,
+                volume: int_tag(rs[j].body, "CurrentVolume"), muted: tag_text(rs[j + 1].body, "CurrentMute") == "1",
+                answered: rs[j].ok and rs[j + 1].ok,
+            });
+            j += 2;
+        }
+        views.push(GroupView {
+            id: g.coordinator, host: h, state: tag_text(rs[i + 2].body, "CurrentTransportState"),
+            track: parse_track(rs[i].body, rs[i + 1].body, h), volume: int_tag(rs[i + 4].body, "CurrentVolume"),
+            shuffle: mode_shuffle(mode), repeat: mode_repeat(mode), rooms: rooms,
+            answered: rs[i].ok and rs[i + 1].ok and rs[i + 2].ok and rs[i + 4].ok,
+        });
+        i = j;
+    }
+    return Home { speaker: speaker, groups: views, error: "", };
+}
+
+// --- speakers as numbers, so the loop can keep them between events without keeping any text ---
+
+pub fn ip_number(h: str) -> i64
+  example ip_number("10.0.0.2") == 167772162
+  example ip_number("192.168.1.20") == 3232235796
+  example ip_number("nope") == 0
+{
+    let parts = h.split(".");
+    if parts.len != 4 { return 0; }
+    var n = 0;
+    for p in parts {
+        if not is_i64(p) { return 0; }
+        let v = parse_i64(p, -1);
+        if v < 0 or v > 255 { return 0; }
+        n = n * 256 + v;
+    }
+    return n;
+}
+
+pub fn ip_text(n: i64) -> str uses Alloc
+  example ip_text(167772162) == "10.0.0.2"
+  example ip_text(ip_number("192.168.1.20")) == "192.168.1.20"
+{
+    return f"{n / 16777216 % 256}.{n / 65536 % 256}.{n / 256 % 256}.{n % 256}";
+}
+
+// "http://10.0.0.2:1400/x" -> "10.0.0.2"
+pub fn url_host(url: str) -> str uses Alloc
+  example url_host("http://10.0.0.2:1400/MediaRenderer/AVTransport/Control") == "10.0.0.2"
+  example url_host("x") == ""
+{
+    if not url.starts_with("http://") { return ""; }
+    let rest = url[7..url.len];
+    let colon = rest.find(":");
+    if colon < 0 { return ""; }
+    return rest[0..colon];
+}
+
+// --- the house as the page reads it ---
+
+// JSON pieces with commas between ("join" is the app's word for grouping rooms).
+fn json_list(xs: List[str]) -> str uses Alloc
+  example json_list(list_of(["a", "b"])) == "a,b"
+  example json_list(list(str)) == ""
+{
+    var out = "";
+    for i in 0..xs.len {
+        if i > 0 { out = f"{out},"; }
+        out = f"{out}{xs[i]}";
+    }
+    return out;
+}
+
+pub fn listed(xs: List[i64], n: i64) -> bool
+  example listed(list_of([1, 2]), 2)
+  example listed(list_of([1, 2]), 3) == false
+{
+    for x in xs { if x == n { return true; } }
+    return false;
+}
+
+fn json_bool_text(b: bool) -> str {
+    if b { return "true"; }
+    return "false";
+}
+
+fn track_json(t: Track) -> str uses Alloc
+  example track_json(Track { title: "A", artist: "B", album: "", art: "", source: "", service: "", position: 3, duration: 9, }) == "{\"title\":\"A\",\"artist\":\"B\",\"album\":\"\",\"art\":\"\",\"source\":\"\",\"service\":\"\",\"position\":3,\"duration\":9}"
+{
+    return f"{{\"title\":{json_quote(t.title)},\"artist\":{json_quote(t.artist)},\"album\":{json_quote(t.album)},\"art\":{json_quote(t.art)},\"source\":{json_quote(t.source)},\"service\":{json_quote(t.service)},\"position\":{t.position},\"duration\":{t.duration}}}";
+}
+
+fn room_json(r: RoomView) -> str uses Alloc
+  example room_json(RoomView { id: "R", name: "Den", host: "10.0.0.2", volume: 30, muted: false, answered: true, }) == "{\"id\":\"R\",\"name\":\"Den\",\"host\":\"10.0.0.2\",\"volume\":30,\"muted\":false,\"answered\":true}"
+{
+    return f"{{\"id\":{json_quote(r.id)},\"name\":{json_quote(r.name)},\"host\":{json_quote(r.host)},\"volume\":{r.volume},\"muted\":{json_bool_text(r.muted)},\"answered\":{json_bool_text(r.answered)}}}";
+}
+
+fn group_json(g: GroupView) -> str uses Alloc {
+    var rooms = list(str);
+    for r in g.rooms { rooms.push(room_json(r)); }
+    return f"{{\"id\":{json_quote(g.id)},\"host\":{json_quote(g.host)},\"state\":{json_quote(g.state)},\"track\":{track_json(g.track)},\"volume\":{g.volume},\"shuffle\":{json_bool_text(g.shuffle)},\"repeat\":{json_quote(g.repeat)},\"rooms\":[{json_list(rooms)}],\"answered\":{json_bool_text(g.answered)}}}";
+}
+
+// The house as JSON, the shape a pub fn returning Home gives the page.
+pub fn home_json(h: Home) -> str uses Alloc
+  example home_json(Home { speaker: "10.0.0.2", groups: list(GroupView), error: "", }) == "{\"speaker\":\"10.0.0.2\",\"groups\":[],\"error\":\"\"}"
+  example json_str(home_json(home_of("10.0.0.2", group_example(), list_of([no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer()]))), "groups.0.rooms.1.name", "") == "Office"
+  example json_valid(home_json(home_of("10.0.0.2", group_example(), list_of([no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer(), no_answer()]))))
+{
+    var groups = list(str);
+    for g in h.groups { groups.push(group_json(g)); }
+    return f"{{\"speaker\":{json_quote(h.speaker)},\"groups\":[{json_list(groups)}],\"error\":{json_quote(h.error)}}}";
+}

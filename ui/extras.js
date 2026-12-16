@@ -106,7 +106,7 @@ async function weekNote(note, again, fresh) {
   let text = "";
   for (;;) {
     if (id !== weekStream || $("stats").hidden) { vow.stream_stop(id).catch(() => {}); return; }
-    const p = await vow.stream_poll(id).catch(e => ({ text: "", done: true, error: String(e.message || e) }));
+    const p = await streamPoll(id).catch(e => ({ text: "", done: true, error: String(e.message || e) }));
     text += p.text;
     if (text) { note.classList.remove("writing"); note.textContent = text; }
     if (p.done) {
@@ -160,7 +160,7 @@ async function writeTaste(box, write, said, fit) {
   let text = "";
   for (;;) {
     if (id !== tasteStream || $("stats").hidden) { vow.stream_stop(id).catch(() => {}); write.disabled = false; return; }
-    const p = await vow.stream_poll(id).catch(e => ({ text: "", done: true, error: String(e.message || e) }));
+    const p = await streamPoll(id).catch(e => ({ text: "", done: true, error: String(e.message || e) }));
     text += p.text;
     if (text) { box.value = text; fit(); }
     if (p.done) {

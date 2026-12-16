@@ -105,7 +105,7 @@ async function ask(request) {
   let text = "";
   for (;;) {
     if (id !== askStream) return;
-    const p = await vow.stream_poll(id).catch(e => ({ text: "", done: true, error: String(e.message || e) }));
+    const p = await streamPoll(id).catch(e => ({ text: "", done: true, error: String(e.message || e) }));
     text += p.text;
     if (p.done) { askStream = 0; if (p.error) { $("ask").classList.remove("busy"); askSay("Could not ask just now."); return; } break; }
     await wait(250);

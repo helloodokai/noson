@@ -26,14 +26,8 @@ import "musicbrainz";
 import "pictures";
 import "playlist";
 import "update";
+import "house";
 
-pub struct RoomView { id: str, name: str, host: str, volume: i64, muted: bool, answered: bool, }
-// answered is false when the group's speaker did not answer this time (asleep, or slow): its state and track are
-// then empty and mean nothing, so the page keeps what it last knew.
-pub struct GroupView {
-    id: str, host: str, state: str, track: Track, volume: i64, shuffle: bool, repeat: str, rooms: List[RoomView], answered: bool,
-}
-pub struct Home { speaker: str, groups: List[GroupView], error: str, }
 pub struct FavoriteCard { index: i64, title: str, art: str, }
 // A room's queue, and which of its tracks is playing (-1 when the room is playing something else, like the radio).
 pub struct UpNext { items: List[QueueItem], current: i64, ok: bool, }
@@ -94,60 +88,99 @@ fn send(host: str, s: Service, action: str, args: str) -> bool uses Net timeout 
     return http_request(q.method, q.url, q.headers, q.body).ok;
 }
 
-fn int_tag(xml: str, tag: str) -> i64
-  example int_tag("<CurrentVolume>22</CurrentVolume>", "CurrentVolume") == 22
+// Every group with what it is playing, and every room's volume: one topology call, then all the rest side by side.
+// The app's loop answers the page's state calls itself (see main), skipping speakers that are resting; this is
+// the same read for anything that calls it the usual way.
+pub fn state(speaker: str) -> Home
+  requires private_ip(speaker)
+  uses Net timeout 3
 {
-    return parse_i64(tag_text(xml, tag), 0);
+    return read_house(speaker, list(i64)).home;
 }
 
-// Every group with what it is playing, and every room's volume. One topology call, then all the rest side by side.
-pub fn state(speaker: str) -> Home
+// A read of the house, and which speakers did not answer it at all (asleep, or gone) and which did.
+struct HouseRead { home: Home, silent: List[i64], heard: List[i64], }
+
+// Reads the house, leaving out the speakers in resting (as ip_number gives them): their answers count as none.
+fn read_house(speaker: str, resting: List[i64]) -> HouseRead
   requires private_ip(speaker)
   uses Net timeout 3
 {
     let q = soap_request(speaker, Service.Topology, "GetZoneGroupState", "");
     let topo = http_request(q.method, q.url, q.headers, q.body);
-    if not topo.ok { return Home { speaker: speaker, groups: list(GroupView), error: f"No answer from {speaker}", }; }
+    if not topo.ok {
+        return HouseRead { home: Home { speaker: speaker, groups: list(GroupView), error: f"No answer from {speaker}", },
+                           silent: list(i64), heard: list(i64), };
+    }
     let groups = parse_topology(topo.body);
-    let channel = f"{zero()}<Channel>Master</Channel>";
-    var reqs = list(HttpRequest);
-    for g in groups {
-        let h = g.rooms[0].host;
-        reqs.push(soap_request(h, Service.Transport, "GetPositionInfo", zero()));
-        reqs.push(soap_request(h, Service.Transport, "GetMediaInfo", zero()));
-        reqs.push(soap_request(h, Service.Transport, "GetTransportInfo", zero()));
-        reqs.push(soap_request(h, Service.Transport, "GetTransportSettings", zero()));
-        reqs.push(soap_request(h, Service.GroupRendering, "GetGroupVolume", zero()));
-        for r in g.rooms {
-            reqs.push(soap_request(r.host, Service.Rendering, "GetVolume", channel));
-            reqs.push(soap_request(r.host, Service.Rendering, "GetMute", channel));
+    let reqs = house_requests(groups);
+    var asked = list(HttpRequest);
+    var at = list(i64);                      // where each asked request sits in reqs
+    for i in 0..reqs.len {
+        if not listed(resting, ip_number(url_host(reqs[i].url))) { asked.push(reqs[i]); at.push(i); }
+    }
+    let got = http_all(asked);
+    var rs = list(HttpResponse);
+    for r in reqs { rs.push(no_answer()); }
+    var silent = list(i64);
+    var heard = list(i64);
+    for k in 0..got.len {
+        rs[at[k]] = got[k];
+        let ip = ip_number(url_host(asked[k].url));
+        if got[k].status == 0 { if not listed(silent, ip) { silent.push(ip); } }
+        else if not listed(heard, ip) { heard.push(ip); }
+    }
+    return HouseRead { home: home_of(speaker, groups, rs), silent: silent, heard: heard, };
+}
+
+// How long a speaker that did not answer is left alone before it is asked again.
+const RESTING_NS: i64 = 30000000000;
+
+// The app's one loop. The page's state calls are answered here, and every few seconds the house is read again and
+// sent to the page unasked, so the window never polls and no call waits behind a pile of reads. A speaker that did
+// not answer rests for a while (a sleeping Roam or Move would otherwise hold every read for its full timeout) and
+// rests no more once it answers. The model's replies stream to the page through here too. Every other call runs
+// as its pub fn.
+fn main() {
+    var watching = 0;                        // the speaker the page last asked about, as ip_number gives it
+    var resting = map(i64, i64);             // a speaker that did not answer -> when to ask it again (now_ns)
+    var last = 0;                            // when the house was last read (now_ns)
+    let tick = timer_every(2500);
+    while true {
+        arena {
+            let e = next_event();
+            if e.kind == "shutdown" { break; }
+            var call = 0;
+            var host = "";
+            if e.kind == "call" and e.name == "state" {
+                call = e.id;
+                host = json_str(e.text, "speaker", "");
+            } else if e.kind == "call" {
+                let ran = run_call(e.id);
+            } else if e.kind == "model" {
+                let sent = page_send(stream_piece(e.id, e.text));
+            } else if e.kind == "model_end" {
+                let sent = page_send(stream_end(e.id, e.text));
+            } else if e.kind == "timer" and e.id == tick and watching != 0 and now_ns() - last > 2000000000 {
+                host = ip_text(watching);
+            }
+            if call != 0 and not private_ip(host) {
+                let refused = reply_error(call, "state needs a speaker's address on this network");
+            } else if private_ip(host) {
+                let now = now_ns();
+                var quiet = list(i64);
+                for ip in resting { if resting.get(ip) > now { quiet.push(ip); } }
+                let read = read_house(host, quiet);
+                for ip in read.silent { resting.set(ip, now + RESTING_NS); }
+                for ip in read.heard { if resting.has(ip) { resting.remove(ip); } }
+                let doc = home_json(read.home);
+                if call != 0 { let answered = reply(call, doc); }
+                let sent = page_send(doc);
+                watching = ip_number(host);
+                last = now_ns();
+            }
         }
     }
-    let rs = http_all(reqs);
-    var views = list(GroupView);
-    var i = 0;
-    for g in groups {
-        let h = g.rooms[0].host;
-        let mode = tag_text(rs[i + 3].body, "PlayMode");
-        var rooms = list(RoomView);
-        var j = i + 5;
-        for r in g.rooms {
-            rooms.push(RoomView {
-                id: r.id, name: r.name, host: r.host,
-                volume: int_tag(rs[j].body, "CurrentVolume"), muted: tag_text(rs[j + 1].body, "CurrentMute") == "1",
-                answered: rs[j].ok and rs[j + 1].ok,
-            });
-            j += 2;
-        }
-        views.push(GroupView {
-            id: g.coordinator, host: h, state: tag_text(rs[i + 2].body, "CurrentTransportState"),
-            track: parse_track(rs[i].body, rs[i + 1].body, h), volume: int_tag(rs[i + 4].body, "CurrentVolume"),
-            shuffle: mode_shuffle(mode), repeat: mode_repeat(mode), rooms: rooms,
-            answered: rs[i].ok and rs[i + 1].ok and rs[i + 2].ok and rs[i + 4].ok,
-        });
-        i = j;
-    }
-    return Home { speaker: speaker, groups: views, error: "", };
 }
 
 // --- playing (host is the group's coordinator) ---
@@ -1276,12 +1309,19 @@ pub fn notes_more(title: str, artist: str, album: str, source: str, so_far: str)
     return NotesStart { stream: chat_stream(chat), cached: "", error: "", by: c.by, };
 }
 
-// What the model has written since the last poll, for notes or a playlist; done once it has finished (error
-// says why, if it failed).
-pub fn stream_poll(stream: i64) -> StreamPiece uses Model
-  requires stream > 0
+// A piece of a model's reply as the loop sends it to the page (ui/streams.js reads it): the text so far, then an
+// end that says why, if it failed.
+fn stream_piece(stream: i64, text: str) -> str uses Alloc
+  example stream_piece(3, "Hi \"you\"") == "{\"stream\":3,\"text\":\"Hi \\\"you\\\"\"}"
 {
-    return chat_stream_poll(stream);
+    return f"{{\"stream\":{stream},\"text\":{json_quote(text)}}}";
+}
+
+fn stream_end(stream: i64, why: str) -> str uses Alloc
+  example json_bool(stream_end(3, ""), "end", false)
+  example json_str(stream_end(3, "no key"), "error", "") == "no key"
+{
+    return f"{{\"stream\":{stream},\"text\":\"\",\"end\":true,\"error\":{json_quote(why)}}}";
 }
 
 // Lets a stream go: the track changed, or the notes or playlist were closed.

@@ -195,7 +195,7 @@ function askCard(track, wanted) {
     let answer = "";
     for (;;) {
       if (!wanted()) { vow.stream_stop(s.stream).catch(() => {}); return { card: "", error: "" }; }
-      const p = await vow.stream_poll(s.stream);
+      const p = await streamPoll(s.stream);
       answer += p.text;
       if (p.done) return p.error ? { card: "", error: p.error } : { card: await vow.keep_card(track.title, track.artist, answer), error: "" };
       await wait(250);
@@ -304,7 +304,7 @@ async function pollNotes() {
   reading = true;
   const id = notes.stream;
   try {
-    const p = await vow.stream_poll(id);
+    const p = await streamPoll(id);
     if (id !== notes.stream) return;
     notes.text += p.text;
     if (p.thinking !== notes.thinking) { notes.thinking = p.thinking; renderNotes(); }

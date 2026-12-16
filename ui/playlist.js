@@ -52,7 +52,7 @@ async function pollPlaylist() {
   listReading = true;
   const id = list.stream;
   try {
-    const p = await vow.stream_poll(id);
+    const p = await streamPoll(id);
     if (id !== list.stream) return;
     list.text += p.text;
     if (p.done) { list.stream = 0; list.done = true; if (p.error) list.error = p.error; }

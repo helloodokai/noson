@@ -716,43 +716,56 @@ async function regroup(room, target) {
 
 // ---------- talking to the house ----------
 
+// Asks for the house now (after a change, or to find out whether a speaker answers); the app also sends it
+// every few seconds unasked, which take() handles the same way.
 async function refresh() {
   if (polling || !speaker || drag) return;
   polling = true;
-  try {
-    const h = await vow.state(speaker);
-    if (h.error || !h.groups.length) throw new Error(h.error || "no groups");
-    failures = 0;
-    if (held("groups")) {
-      if (shape(h.groups) !== shape(home.groups)) return;
-      holds.delete("groups");
-    }
-    const shown = current() ? current().rooms.map(r => r.id) : [];
-    // a room the person just set keeps their value until the speakers have caught up
-    // a speaker that did not answer this time (asleep, or slow) keeps what we last knew rather than going blank
-    for (const g of h.groups) {
-      const was = home && home.groups.find(x => x.id === g.id);
-      if (!g.answered && was) Object.assign(g, { state: was.state, track: was.track, volume: was.volume, shuffle: was.shuffle, repeat: was.repeat });
-      for (const r of g.rooms) {
-        const old = home && groupOf(r.id) && groupOf(r.id).rooms.find(x => x.id === r.id);
-        if (old && (!r.answered || held(`room:${r.id}`))) r.volume = old.volume;
-        if (old && !r.answered) r.muted = old.muted;
-      }
-    }
-    home = h;
-    keepGroupsEven(h);
-    if (!current() && shown.length) focus = (groupOf(shown[0]) || { id: focus }).id;
-    const g = current();
-    if (g) clock = { at: Date.now(), pos: g.track.position };
-    render();
-    heardFrom(h);
-  } catch (e) {
-    failures += 1;
-    if (failures >= 3) { failures = 0; speaker = ""; connect(); }
-  } finally {
-    polling = false;
-  }
+  try { take(await vow.state(speaker)); } catch (e) { missed(); } finally { polling = false; }
 }
+
+// three reads in a row with no house in them: find the speakers again
+function missed() {
+  failures += 1;
+  if (failures >= 3) { failures = 0; speaker = ""; connect(); }
+}
+
+function take(h) {
+  if (h.error || !h.groups.length) throw new Error(h.error || "no groups");
+  failures = 0;
+  if (held("groups")) {
+    if (shape(h.groups) !== shape(home.groups)) return;
+    holds.delete("groups");
+  }
+  const shown = current() ? current().rooms.map(r => r.id) : [];
+  // a speaker that did not answer this time (asleep, or slow) keeps what we last knew rather than going blank;
+  // a room the person just set keeps their value until the speakers have caught up
+  for (const g of h.groups) {
+    const was = home && home.groups.find(x => x.id === g.id);
+    if (!g.answered && was) Object.assign(g, { state: was.state, track: was.track, volume: was.volume, shuffle: was.shuffle, repeat: was.repeat });
+    for (const r of g.rooms) {
+      const old = home && groupOf(r.id) && groupOf(r.id).rooms.find(x => x.id === r.id);
+      if (old && (!r.answered || held(`room:${r.id}`))) r.volume = old.volume;
+      if (old && !r.answered) r.muted = old.muted;
+    }
+  }
+  home = h;
+  keepGroupsEven(h);
+  if (!current() && shown.length) focus = (groupOf(shown[0]) || { id: focus }).id;
+  const g = current();
+  if (g) clock = { at: Date.now(), pos: g.track.position };
+  render();
+  heardFrom(h);
+}
+
+// the house the app sends unasked; one for another speaker (from a search) is not ours
+vow.on(text => {
+  if (!speaker || drag || polling) return;
+  let h;
+  try { h = JSON.parse(text); } catch (_) { return; }
+  if (h.speaker !== speaker) return;
+  try { take(h); } catch (_) { missed(); }
+});
 
 function remember(host) { try { localStorage.setItem("speaker", host); } catch (_) {} }
 function remembered() { try { return localStorage.getItem("speaker") || ""; } catch (_) { return ""; } }
@@ -909,6 +922,5 @@ document.addEventListener("keydown", e => {
   if (e.key === "a" || e.key === "A" || e.key === "/") { e.preventDefault(); openAsk(); }
 });
 
-setInterval(refresh, 2500);
 setInterval(tick, 500);
 addEventListener("DOMContentLoaded", connect);   // after listen.js and playlist.js have loaded

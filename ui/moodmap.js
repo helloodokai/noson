@@ -278,7 +278,7 @@ async function findMoodPicks() {
   let text = "", lines = 0;
   while (id === mm.stream) {
     if ($("moodmap").hidden) { stopMoodPicks(); return; }
-    const p = await vow.stream_poll(id).catch(err => ({ text: "", done: true, error: String(err.message || err) }));
+    const p = await streamPoll(id).catch(err => ({ text: "", done: true, error: String(err.message || err) }));
     if (id !== mm.stream) return;
     text += p.text;
     const whole = p.done ? text : text.slice(0, text.lastIndexOf("\n") + 1);

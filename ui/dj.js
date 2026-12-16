@@ -38,7 +38,7 @@ async function djSay(id, before, now) {
   let text = "";
   for (;;) {
     if (stream !== djStream || !still()) { vow.stream_stop(stream).catch(() => {}); return; }
-    const p = await vow.stream_poll(stream).catch(() => ({ text: "", done: true, error: "failed" }));
+    const p = await streamPoll(stream).catch(() => ({ text: "", done: true, error: "failed" }));
     text += p.text;
     if (p.done) {
       djStream = 0;
