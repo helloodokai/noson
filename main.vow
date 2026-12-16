@@ -18,6 +18,7 @@ import "facts";
 import "stats";
 import "taste";
 import "habits";
+import "dj";
 import "spotify";
 import "moodmap";
 import "musicbrainz";
@@ -752,6 +753,43 @@ pub fn week_note_start(again: bool) -> NotesStart uses Env, Fs, Secret, Model, C
     if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
     let chat = chat_think(chat_model(chat_new(week_system()), model_spec(s)), false);
     return NotesStart { stream: chat_stream(chat_add(chat, "user", week_prompt(w))), cached: "", error: "", by: written_by(s, false), };
+}
+
+// --- the DJ: a line between songs on how the next follows the last ---
+
+fn dj_file() -> str uses Env, Alloc { return f"{config_dir()}/dj.txt"; }
+fn dj_said_file(before_title: str, before_artist: str, title: str, artist: str) -> str uses Env, Alloc {
+    return f"{cache_dir()}/dj/{track_key(f"{before_title}|{title}", f"{before_artist}|{artist}")}.txt";
+}
+
+// On unless turned off in Settings.
+pub fn dj_on() -> bool uses Env, Fs(read) { return try_read_file(dj_file(), "").trim() != "off"; }
+pub fn set_dj(on: bool) -> bool uses Env, Fs { return set_switch(dj_file(), on); }
+
+// Starts the model on the line for this pair (read it with stream_poll, keep it with keep_dj); a line said before
+// for the same pair comes back in cached.
+pub fn dj_start(before_title: str, before_artist: str, title: str, artist: str) -> NotesStart uses Env, Fs(read), Secret, Model
+  requires before_title.len > 0 and title.len > 0
+{
+    let kept = try_read_file(dj_said_file(before_title, before_artist, title, artist), "");
+    if kept.len > 0 { return NotesStart { stream: 0, cached: kept, error: "", by: "", }; }
+    let s = ai_settings();
+    if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
+    if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
+    let prompt = dj_prompt(before_title, before_artist, kept_card(before_title, before_artist), try_read_file(facts_file(track_key(before_title, before_artist)), ""),
+                           title, artist, kept_card(title, artist), try_read_file(facts_file(track_key(title, artist)), ""), taste());
+    let chat = chat_think(chat_model(chat_new(dj_system()), model_spec(s)), false);
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", prompt)), cached: "", error: "", by: written_by(s, false), };
+}
+
+pub fn keep_dj(before_title: str, before_artist: str, title: str, artist: str, answer: str) -> str uses Env, Fs
+  requires before_title.len > 0 and title.len > 0
+{
+    let line = dj_line(answer);
+    if line.len == 0 { return ""; }
+    make_dir(f"{cache_dir()}/dj");
+    write_file(dj_said_file(before_title, before_artist, title, artist), line);
+    return line;
 }
 
 // --- room habits: how loud and what each room usually plays at each part of the day ---

@@ -70,6 +70,7 @@
       <h1 id="title"></h1>
       <p class="artist" id="artist"></p>
       <p class="album" id="album"></p>
+      <p class="dj" id="dj" hidden></p>
       <div class="pills">
         <button class="verdict keep" id="keep" aria-label="Save song" data-tip="Save  +"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
         <button class="verdict nope" id="nope" aria-label="Not for me" data-tip="Not for me  −"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
@@ -298,6 +299,14 @@
     </label>
   </section>
   <section class="group-set">
+    <h3>Between songs</h3>
+    <p class="say">When a song ends, your model says in one line how the next one follows it: a shared producer, a sample, a scene, a turn in mood.</p>
+    <div class="seg" id="dj-on" role="radiogroup" data-vow-nodrag>
+      <button data-on="1" role="radio">A line from the DJ</button>
+      <button data-on="0" role="radio">Quiet</button>
+    </div>
+  </section>
+  <section class="group-set">
     <h3>Grouped speakers</h3>
     <p class="say">Keep every speaker in a group at the same volume: turning the group, or any one room, up or down moves them all together.</p>
     <div class="seg" id="keep-even" role="radiogroup" data-vow-nodrag>
@@ -381,6 +390,7 @@
 <script src="extras.js"></script>
 <script src="mediakeys.js"></script>
 <script src="habits.js"></script>
+<script src="dj.js"></script>
 <script src="polish.js"></script>
 </body>
 </html>

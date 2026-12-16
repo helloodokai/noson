@@ -138,6 +138,7 @@ function render() {
   if (!$("saved").hidden) renderSaved();
   if (typeof mediaSync === "function") mediaSync();   // mediakeys.js
   if (typeof habitSync === "function") habitSync();   // habits.js
+  if (typeof djSync === "function") djSync();         // dj.js
 }
 
 // the rooms playing, and quietly after them the service it comes from (with its mark when there is one)

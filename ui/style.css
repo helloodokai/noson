@@ -811,3 +811,8 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
 .habit button:hover { opacity: 1; background: rgba(var(--on), .16); }
 .habit .habit-x { background: none; padding: 2px; opacity: .4; }
 .habit .habit-x svg { width: 12px; height: 12px; }
+
+/* the DJ's line between songs */
+.dj { font-size: 14px; line-height: 1.45; max-width: 46ch; margin: 10px 0 0; opacity: .8; font-style: italic; transition: opacity 2s; animation: dj-in 1.2s var(--ease) both; }
+.dj.gone { opacity: 0; }
+@keyframes dj-in { from { opacity: 0; transform: translateY(4px); } }

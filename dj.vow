@@ -1,0 +1,39 @@
+import "taste";
+import "facts";
+
+// The DJ: one line, between songs, on how the next song follows the last. Pure: main.vow hands it the songs'
+// sound cards and Deezer facts, and the listener's taste.
+
+pub fn dj_system() -> str {
+    return "You are a radio DJ with deep knowledge of music, speaking between two songs. Write one sentence, at most 30 words, plain British English, no emojis, no quotation marks around it: how the song now playing connects to the one before (a shared producer, label, sample, scene, city, year, influence, or a turn in mood or tempo). If you know of no real link, name the change in feel instead. Never invent a fact; if unsure, stay with what you are given.";
+}
+
+fn dj_song(title: str, artist: str, card: str, facts: str) -> str uses Alloc
+  example dj_song("Go", "PSB", "", "") == "Go by PSB"
+  example dj_song("Go", "PSB", "", "{\"bpm\": 120, \"tags\": [], \"year\": \"1999\"}").ends_with("released 1999.")
+{
+    var s = taste_line(title, artist, card);
+    let f = facts_line(facts);
+    if f.len > 0 { s = f"{s}. {f}"; }
+    return s;
+}
+
+pub fn dj_prompt(before_title: str, before_artist: str, before_card: str, before_facts: str,
+                 title: str, artist: str, card: str, facts: str, taste: str) -> str uses Alloc
+  example dj_prompt("A", "X", "", "", "B", "Y", "", "", "").starts_with("Just played: A by X\nNow playing: B by Y\n")
+  example dj_prompt("A", "X", "", "", "B", "Y", "", "", "You love jazz.").contains("You love jazz.")
+{
+    return with_taste(f"Just played: {dj_song(before_title, before_artist, before_card, before_facts)}\nNow playing: {dj_song(title, artist, card, facts)}\n\nSay the line.", taste);
+}
+
+// The line as shown: the first sentence-ish line, without wrapping quotes.
+pub fn dj_line(answer: str) -> str uses Alloc
+  example dj_line("\"From Detroit to Berlin.\"\n\nMore text") == "From Detroit to Berlin."
+  example dj_line("  ") == ""
+{
+    var s = answer.trim();
+    let nl = s.find("\n");
+    if nl > 0 { s = s[0..nl].trim(); }
+    if s.starts_with("\"") and s.ends_with("\"") and s.len >= 2 { s = s[1..s.len - 1].trim(); }
+    return s;
+}
