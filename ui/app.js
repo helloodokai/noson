@@ -303,10 +303,6 @@ function roomTile(r, g) {
   const tile = el("div", "room" + (r.muted ? " muted" : ""));
   tile.dataset.room = r.id;
   tile.style.setProperty("--vol", `${r.volume}%`);
-  if (r.id === g.id && g.track.art && g.id !== focus) {
-    const data = picture(g.track.art);
-    if (data) { const a = el("i", "now-art"); a.style.backgroundImage = `url("${data}")`; tile.append(a); }
-  }
   tile.append(el("div", "name", r.name));
   const row = el("div", "row");
   row.append(el("span", "vol", String(r.volume)));
@@ -334,14 +330,30 @@ function roomTile(r, g) {
   return tile;
 }
 
+// A group's label: its cover and what it is playing, so a group reads as one thing; a click puts it on screen.
+function groupHead(g) {
+  const head = el("button", "ghead");
+  const data = g.track.art && picture(g.track.art);
+  const art = el("i", "gart");
+  if (data) art.style.backgroundImage = `url("${data}")`;
+  const what = g.track.title ? g.track.title : "Nothing playing";
+  head.append(art, el("span", "gwhat", playing(g) ? what : `${what} · paused`));
+  head.title = `${g.rooms.map(r => r.name).join(", ")}: ${what}`;
+  head.onclick = () => { focus = g.id; render(); };
+  return head;
+}
+
 function renderHouse() {
   const was = new Map();   // where each group and room was drawn
   for (const n of $("groups").querySelectorAll("[data-group], [data-room]"))
     was.set(n.dataset.room ? `r:${n.dataset.room}` : `g:${n.dataset.group}`, n.getBoundingClientRect());
   $("groups").replaceChildren(...[...home.groups].sort(byName).map(g => {
-    const box = el("div", "group" + (g.id === focus ? " focus" : ""));
+    const box = el("div", "group" + (g.id === focus ? " focus" : "") + (playing(g) ? " playing" : ""));
     box.dataset.group = g.id;
-    g.rooms.forEach(r => box.append(roomTile(r, g)));
+    box.append(groupHead(g));
+    const tiles = el("div", "tiles");
+    g.rooms.forEach(r => tiles.append(roomTile(r, g)));
+    box.append(tiles);
     return box;
   }));
   if (was.size && !matchMedia("(prefers-reduced-motion: reduce)").matches) glide(was);
@@ -400,6 +412,10 @@ function renderRooms() {
     const box = el("section", "rgroup" + (g.id === focus ? " focus" : ""));
     box.dataset.group = g.id;
     const head = el("button", "rhead");
+    const art = el("i", "gart");
+    const data = g.track.art && picture(g.track.art);
+    if (data) art.style.backgroundImage = `url("${data}")`;
+    head.append(art);
     head.append(el("span", "rplaying", g.track.title ? `${g.track.title}${g.track.artist ? " · " + g.track.artist : ""}` : "Nothing playing"));
     head.append(el("span", "rshow", g.id === focus ? "Showing" : "Show"));
     head.onclick = () => { focus = g.id; $("rooms").hidden = true; render(); };
