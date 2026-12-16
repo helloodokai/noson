@@ -275,7 +275,8 @@ function renderNow() {
   $("nope").hidden = !t.title;
   $("nope").classList.toggle("on", isDisliked(t));
   $("nope").setAttribute("aria-pressed", String(isDisliked(t)));
-  $("nope").dataset.tip = isDisliked(t) ? "Not for me (again to undo)" : "Not for me";
+  $("nope").dataset.tip = isDisliked(t) ? "Not for me (again to undo)  −" : "Not for me  −";
+  document.title = t.title ? `${t.title} · ${t.artist || t.source || "Noson"}` : "Noson";
 
   const on = playing(g);
   const icon = on ? "#i-pause" : "#i-play", use = $("toggle").querySelector("use");
@@ -543,7 +544,7 @@ function dislikeSong() {
   $("nope").classList.toggle("on", on);
   if (on) savedSongs = savedSongs.filter(x => !(x.title === t.title && x.artist === t.artist));
   act(vow.set_disliked(stamp(), t.title, t.artist, t.album === t.source ? "" : t.album, t.source, on)
-    .then(l => { dislikedSongs = l; render(); }));
+    .then(async l => { dislikedSongs = l; if (on) savedSongs = await vow.songs().catch(() => savedSongs); render(); }));
   if (on) dislikedSongs = [...dislikedSongs, { title: t.title, artist: t.artist }];
   else dislikedSongs = dislikedSongs.filter(x => !(x.title === t.title && x.artist === t.artist));
   render();
@@ -784,6 +785,12 @@ document.addEventListener("keydown", e => {
   if (e.key === " ") { e.preventDefault(); toggle(); }
   if (e.key === "ArrowUp") { e.preventDefault(); groupVolume(Number($("gvol").value) + 2); }
   if (e.key === "ArrowDown") { e.preventDefault(); groupVolume(Number($("gvol").value) - 2); }
+  const open = overlays.some(id => !$(id).hidden);              // these act on the song, so only on its screen
+  if (open) return;
+  if (e.key === "ArrowLeft" && !$("prev").disabled) $("prev").click();
+  if (e.key === "ArrowRight" && !$("next").disabled) $("next").click();
+  if ((e.key === "+" || e.key === "=") && !$("keep").hidden) keepSong();
+  if ((e.key === "-" || e.key === "_") && !$("nope").hidden) dislikeSong();
 });
 
 setInterval(refresh, 2500);

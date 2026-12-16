@@ -20,6 +20,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Your listening**: plays over the last two weeks and through the day, and your top artists, songs, rooms and sources, from what Noson has heard.
 - **Aura strength**: Settings sets how strong the glow behind the cover is, or turns it off.
 - **Media keys**: on a Mac, F7, F8 and F9 (and headphone buttons) go back, play or pause, and skip in the room on screen, and Control Center's Now Playing shows the song and its cover.
+- **Keys**: Space plays or pauses, ← and → skip, ↑ and ↓ change the volume, + saves the song and − marks it not for you, Esc goes back to now playing.
 - **Updates**: Noson checks GitHub for a new version once a day and says so with a small note at the top (and a system notification, once). Update installs it; Later skips that version.
 - **Where it's from**: the service playing (Spotify, Apple Music, TuneIn, AirPlay and others) shows quietly beside the room names.
 - **Aura**: a soft glow in the song's colours breathes behind the cover, swelling on the beat. Sonos doesn't share the sound itself, so it's an impression made from the song's tempo, energy and the room's volume, not a measurement.

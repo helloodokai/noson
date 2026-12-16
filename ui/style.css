@@ -741,3 +741,10 @@ select:disabled { opacity: .35; }
 @media (max-width: 560px) { :root { --pad-x: 18px; } }
 .library { padding-inline: var(--pad-x); padding-top: calc(var(--nav-top) + 46px + var(--safe-top)); }
 .reading .close { left: 18px; background: color-mix(in srgb, var(--deep) 55%, transparent); opacity: .8; }
+
+/* a screen's main action stands out from its quieter ones */
+.library-head button.primary { opacity: 1; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: rgba(0, 0, 0, .82); font-weight: 600; }
+.library-head button.primary:hover { filter: brightness(1.08); }
+.library-head button.primary:disabled { opacity: .35; }
+@supports (corner-shape: squircle) { .library-head button.primary { corner-shape: squircle; border-radius: 16px; } }
+.skip, .play, .keep, .nope { position: relative; }

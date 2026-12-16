@@ -61,8 +61,8 @@
       <p class="artist" id="artist"></p>
       <p class="album" id="album"></p>
       <div class="pills">
-        <button class="keep" id="keep">Save song</button>
-        <button class="nope" id="nope" aria-label="Not for me" data-tip="Not for me"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+        <button class="keep" id="keep" data-tip="Save  +">Save song</button>
+        <button class="nope" id="nope" aria-label="Not for me" data-tip="Not for me  −"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
         <button class="pill" id="notes-open">Notes</button>
         <button class="pill" id="playlist-open">Playlist</button>
       </div>
@@ -73,9 +73,9 @@
       </div>
 
       <div class="controls">
-        <button class="skip" id="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
-        <button class="play" id="toggle" aria-label="Play"><svg><use href="#i-play"/></svg></button>
-        <button class="skip" id="next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+        <button class="skip" id="prev" aria-label="Previous" data-tip="Previous  ←"><svg><use href="#i-prev"/></svg></button>
+        <button class="play" id="toggle" aria-label="Play" data-tip="Play or pause  Space"><svg><use href="#i-play"/></svg></button>
+        <button class="skip" id="next" aria-label="Next" data-tip="Next  →"><svg><use href="#i-next"/></svg></button>
         <span class="modes">
           <button class="mode" id="shuffle" aria-pressed="false">Shuffle</button>
           <button class="mode" id="repeat" aria-pressed="false">Repeat</button>
@@ -150,7 +150,7 @@
   <div class="library-head">
     <h2>Playlist</h2>
     <span id="playlist-count"></span>
-    <button id="playlist-again">New list</button>
+    <button class="primary" id="playlist-again">New list</button>
     <button id="playlist-play">Play these</button>
     <button id="playlist-csv">Export CSV</button>
     <button id="playlist-txt">Export text</button>
