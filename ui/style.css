@@ -217,8 +217,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .verdict:hover { opacity: 1; background: rgba(var(--on), .1); }
 .verdict:active { transform: scale(.9); }
 .keep.kept, .nope.on { opacity: 1; color: var(--accent); }
-.keep { margin-left: -6px; margin-right: -4px; }
-.nope { margin-right: 6px; }
+.keep { margin-left: -6px; }
 .disliked-row { opacity: .4; }
 .disliked-row b { text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: rgba(var(--on), .5); }
 
@@ -743,15 +742,5 @@ select:disabled { opacity: .35; }
 .library-head button.primary:hover { filter: brightness(1.08); }
 .library-head button.primary:disabled { opacity: .35; }
 @supports (corner-shape: squircle) { .library-head button.primary { corner-shape: squircle; border-radius: 16px; } }
-.skip, .play, .keep, .nope, .lead { position: relative; }
+.skip, .play, .verdict { position: relative; }
 
-/* the two things Noson does that a speaker app does not: a filled pill with an icon, the story first and warmest */
-.lead { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 14px 0 11px; border-radius: 999px;
-        font-size: 12px; font-weight: 600; letter-spacing: .01em; white-space: nowrap;
-        background: rgba(var(--on), .1); transition: background .2s, color .2s, transform .15s var(--ease); }
-.lead svg.icon { width: 16px; height: 16px; stroke-width: 1.9; flex: none; }
-.lead:hover { background: rgba(var(--on), .17); }
-.lead:active { transform: scale(.96); }
-.lead.story { background: var(--accent); color: rgba(0, 0, 0, .84); }
-.lead.story:hover { filter: brightness(1.08); }
-@supports (corner-shape: squircle) { .lead { corner-shape: squircle; border-radius: 15px; } }
