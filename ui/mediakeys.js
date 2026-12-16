@@ -1,4 +1,4 @@
-/* The Mac's media keys (F7, F8, F9), headphone buttons and Control Center's Now Playing control the room on
+/* The Mac's media keys (F7, F8, F9, and F10 to F12 for the volume), headphone buttons and Control Center's Now Playing control the room on
    screen. The page plays a moment of silence, on a loop, while the room plays: that makes Noson the Mac's
    "now playing" app, so the keys come here, and Now Playing shows the song and its cover. With the function
    keys pressed as plain F7 to F9 (fn held, or the keyboard set that way) the window takes them too. */
@@ -32,10 +32,24 @@ if (mediaApi) {
   for (const a of ["seekbackward", "seekforward", "seekto"]) { try { mediaApi.setActionHandler(a, null); } catch (_) {} }
 }
 
+// The volume keys (F10 to F12) reach the window the same way: as plain function keys, or as volume keys when
+// the Mac passes them on. They change the room on screen, not the Mac.
+const mediaVolume = step => { const g = current(); if (g) groupVolume(Number($("gvol").value) + step); };
+const mediaMute = () => {
+  const g = current();
+  if (!g) return;
+  const on = !g.rooms.every(r => r.muted);
+  for (const r of g.rooms) { r.muted = on; act(vow.set_mute(r.host, on)); }
+  render();
+};
+
 addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
-  const act = { F7: mediaPrev, MediaTrackPrevious: mediaPrev, F8: mediaToggle, MediaPlayPause: mediaToggle, F9: mediaNext, MediaTrackNext: mediaNext }[e.key];
-  if (act) { e.preventDefault(); act(); }
+  const run = { F7: mediaPrev, MediaTrackPrevious: mediaPrev, F8: mediaToggle, MediaPlayPause: mediaToggle, F9: mediaNext, MediaTrackNext: mediaNext,
+                MediaPlay: () => { const g = current(); if (g && !playing(g)) toggle(); }, MediaPause: () => { const g = current(); if (g && playing(g)) toggle(); },
+                F10: mediaMute, AudioVolumeMute: mediaMute, F11: () => mediaVolume(-4), AudioVolumeDown: () => mediaVolume(-4),
+                F12: () => mediaVolume(4), AudioVolumeUp: () => mediaVolume(4) }[e.key];
+  if (run) { e.preventDefault(); run(); }
 });
 
 // keeps Now Playing in step with the room on screen; called after each render
