@@ -271,7 +271,7 @@ function renderNow() {
   $("notes-open").hidden = !t.title;
   $("playlist-open").hidden = !t.title;
   $("keep").classList.toggle("kept", Boolean(kept));
-  $("keep").textContent = kept ? "Saved" : "Save song";
+  showKept(Boolean(kept));
   $("nope").hidden = !t.title;
   $("nope").classList.toggle("on", isDisliked(t));
   $("nope").setAttribute("aria-pressed", String(isDisliked(t)));
@@ -523,11 +523,18 @@ function renderSaved() {
   $("days").replaceChildren(...out);
 }
 
+// The plus turns to a tick once the song is saved.
+function showKept(kept) {
+  $("keep").querySelector("use").setAttribute("href", kept ? "#i-check" : "#i-plus");
+  $("keep").setAttribute("aria-label", kept ? "Saved" : "Save song");
+  $("keep").dataset.tip = kept ? "Saved" : "Save  +";
+}
+
 function keepSong() {
   const g = current();
   if (!g || !g.track.title) return;
   const t = g.track;
-  $("keep").classList.add("kept"); $("keep").textContent = "Saved";
+  $("keep").classList.add("kept"); showKept(true);
   const art = picture(t.art);
   covers.delete(`${t.title}\n${t.artist}`);
   dislikedSongs = dislikedSongs.filter(x => !(x.title === t.title && x.artist === t.artist));
