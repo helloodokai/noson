@@ -151,22 +151,106 @@ function showWhere(g) {
   where.append(via);
 }
 
+// A cover drawn for a track with no picture (radio, a line-in, a song no one has art for): the station or
+// artist set large on a gradient of its own colour, so the page always has a cover and a colour to wear.
+// The same name always gets the same cover, so a station's cover holds still from song to song.
+const made = new Map();
+function madeCover(big, small) {
+  const key = `${big}\n${small}`;
+  if (made.has(key)) return made.get(key);
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.codePointAt(0)) % 360;
+  const N = 600, c = document.createElement("canvas");
+  c.width = c.height = N;
+  const x = c.getContext("2d");
+  const ground = x.createLinearGradient(0, 0, N, N);
+  ground.addColorStop(0, `hsl(${h} 46% 34%)`);
+  ground.addColorStop(1, `hsl(${(h + 38) % 360} 52% 11%)`);
+  x.fillStyle = ground; x.fillRect(0, 0, N, N);
+  const light = x.createRadialGradient(N * .22, N * .18, 0, N * .22, N * .18, N * .75);
+  light.addColorStop(0, `hsl(${(h + 12) % 360} 70% 62% / .45)`);
+  light.addColorStop(1, `hsl(${h} 70% 62% / 0)`);
+  x.fillStyle = light; x.fillRect(0, 0, N, N);
+  const font = getComputedStyle(document.body).fontFamily;
+  const pad = 46;
+  x.fillStyle = "rgba(255,255,255,.62)";
+  x.font = `600 21px ${font}`;
+  if ("letterSpacing" in x) x.letterSpacing = "3px";
+  x.fillText((small || "").toUpperCase().slice(0, 34), pad, pad + 16);
+  if ("letterSpacing" in x) x.letterSpacing = "-1px";
+  // the name, as large as fits in three lines
+  const words = (big || "Noson").split(/\s+/);
+  let size = 92, lines = [];
+  for (; size >= 40; size -= 4) {
+    x.font = `650 ${size}px ${font}`;
+    lines = [];
+    let line = "";
+    for (const w of words) {
+      const next = line ? `${line} ${w}` : w;
+      if (x.measureText(next).width <= N - pad * 2 || !line) line = next; else { lines.push(line); line = w; }
+    }
+    lines.push(line);
+    if (lines.length <= 3 && lines.every(l => x.measureText(l).width <= N - pad * 2)) break;
+  }
+  x.fillStyle = "#fff";
+  lines.slice(0, 3).forEach((l, i, all) => x.fillText(l, pad, N - pad - (all.length - 1 - i) * size * 1.04));
+  const d = c.toDataURL("image/jpeg", .9);
+  made.set(key, d);
+  return d;
+}
+
+// The cover to show for a track: its own picture, else one found by its title and artist, else one drawn for
+// it. null while a picture is still on its way, so the one showing stays until the next is ready: the cover
+// never goes blank between songs.
+function nowCover(g) {
+  const t = g.track;
+  if (t.art) {
+    const d = picture(t.art);
+    if (d) return d;
+    if (typeof art.get(t.art) !== "string") return null;              // still loading
+  }
+  if (t.title && !live(g)) {
+    const key = `${t.title}\n${t.artist}`;
+    const got = covers.get(key);
+    if (got) return got;
+    if (typeof got !== "string") { coverFor({ title: t.title, artist: t.artist }).then(() => render()); return null; }
+  }
+  if (!t.title) return madeCover("Nothing playing", names(g));
+  return live(g) ? madeCover(t.source || t.artist || t.title, "Live radio") : madeCover(t.artist || t.title, t.album || t.source || "");
+}
+
+// Puts a cover up. The one leaving fades out on top of the one arriving, so the cover is never empty; the very
+// first one settles in. With nothing yet to show, a soft shimmer holds its place.
+function showCover(data) {
+  const before = $("art").dataset.src || "";
+  $("art").dataset.src = data;
+  for (const id of ["art", "reflection"]) {
+    $(id).style.backgroundImage = data ? `url("${data}")` : "";
+    $(id).classList.toggle("waiting", !data);
+  }
+  if (!data) return;
+  if (before) {
+    const leaving = el("div", "art art-leaving");
+    leaving.style.backgroundImage = `url("${before}")`;
+    leaving.classList.toggle("paused", $("art").classList.contains("paused"));
+    $("art").after(leaving);
+    leaving.addEventListener("animationend", () => leaving.remove());
+    setTimeout(() => leaving.remove(), 1500);
+  } else {
+    for (const id of ["art", "reflection"]) { $(id).classList.remove("arrive"); void $(id).offsetWidth; $(id).classList.add("arrive"); }
+  }
+}
+
 function renderNow() {
   const g = current();
   if (!g) return;
   const t = g.track;
-  const data = picture(t.art);
+  const next = nowCover(g);
+  const data = next === null ? ($("art").dataset.src || "") : next;
   const p = palette(data);
   const root = document.documentElement.style;
   root.setProperty("--base", css(p.base)); root.setProperty("--deep", css(p.deep)); root.setProperty("--accent", css(p.accent));
-  if ($("art").dataset.src !== data) {               // a new cover settles in rather than snapping
-    $("art").dataset.src = data;
-    for (const id of ["art", "reflection"]) {
-      $(id).style.backgroundImage = data ? `url("${data}")` : "";
-      $(id).classList.toggle("none", !data);
-      $(id).classList.remove("arrive"); void $(id).offsetWidth; $(id).classList.add("arrive");
-    }
-  }
+  if ($("art").dataset.src !== data) showCover(data);
   $("art").classList.toggle("paused", !playing(g));
   showWhere(g);
   $("title").textContent = t.title || "Nothing playing";
@@ -336,13 +420,25 @@ function glide(was) {
 function renderLibrary() {
   const g = current();
   $("library-target").textContent = g ? `Plays on ${names(g)}` : "";
-  if (favorites === null) { $("tiles").replaceChildren(el("p", "empty", "Loading")); return; }
-  if (!favorites.length) { $("tiles").replaceChildren(el("p", "empty", "No favourites yet. Add some in the Sonos app.")); return; }
-  $("tiles").replaceChildren(...favorites.map(f => {
+  if (favorites === null) {
+    $("tiles").dataset.sig = "";
+    $("tiles").replaceChildren(...Array.from({ length: 8 }, () => { const t = el("div", "tile"); t.append(el("div", "cover waiting"), el("div", "name bone")); return t; }));
+    return;
+  }
+  if (!favorites.length) { $("tiles").dataset.sig = ""; $("tiles").replaceChildren(el("p", "empty", "No favourites yet. Add some in the Sonos app.")); return; }
+  // redrawn only when something in it changed, so hovering and pictures settling in are not cut short
+  const pics = favorites.map(f => {
+    const data = f.art ? picture(f.art) : "";
+    if (data) return data;
+    return f.art && typeof art.get(f.art) !== "string" ? "" : madeCover(f.title, "Favourite");
+  });
+  const sig = favorites.map((f, i) => `${f.index}|${f.title}|${pics[i].length}`).join("\n");
+  if ($("tiles").dataset.sig === sig) return;
+  $("tiles").dataset.sig = sig;
+  $("tiles").replaceChildren(...favorites.map((f, i) => {
     const b = el("button", "tile");
     const c = el("div", "cover");
-    const data = picture(f.art);
-    if (data) c.style.backgroundImage = `url("${data}")`; else c.classList.add("none");
+    if (pics[i]) c.style.backgroundImage = `url("${pics[i]}")`; else c.classList.add("waiting");
     b.append(c, el("div", "name", f.title));
     b.onclick = () => { const g = current(); $("library").hidden = true; act(vow.play_favorite(g.host, g.id, f.index)); };
     return b;

@@ -75,6 +75,30 @@ $("aura-strength").oninput = () => {
 // size and blurred by the canvas's own CSS filter, which every web view draws (a canvas context's filter is not
 // drawn everywhere). Strength 60 is the glow as first designed; 100 is stronger.
 const AURA_SCALE = 0.5;
+
+// A colour the glow can wear: any CSS colour made mid-dark and fairly rich, so the glow tints the page and
+// never washes it out to white behind the type. A colour with almost no hue (a grey cover) gives a quiet slate.
+const tints = new Map();
+function auraTint(colour) {
+  if (tints.has(colour)) return tints.get(colour);
+  const probe = document.createElement("canvas").getContext("2d");
+  probe.fillStyle = "#000"; probe.fillStyle = colour;
+  const hex = probe.fillStyle;                                             // always #rrggbb (or rgba for alpha)
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  let out = "hsl(225 14% 42%)";
+  if (m) {
+    const [r, g, b] = m.slice(1).map(v => parseInt(v, 16) / 255);
+    const hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, d = hi - lo;
+    const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    if (sat > 0.12) {
+      let h = hi === r ? ((g - b) / d) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h = Math.round(h * 60 + 360) % 360;
+      out = `hsl(${h} ${Math.round(Math.min(Math.max(sat, .45), .7) * 100)}% ${Math.round(Math.min(Math.max(l, .36), .5) * 100)}%)`;
+    }
+  }
+  tints.set(colour, out);
+  return out;
+}
 function drawAura(canvas, needles, t) {
   const box = canvas.getBoundingClientRect();
   const cover = canvas.parentElement.getBoundingClientRect();
@@ -92,7 +116,7 @@ function drawAura(canvas, needles, t) {
   const power = auraStrength / 0.6;
   const css = getComputedStyle(document.documentElement);
   const accent = css.getPropertyValue("--accent").trim() || "#fff";
-  const colours = [vu.colour || accent, accent, vu.colour || accent];
+  const colours = [vu.colour || accent, accent, vu.colour || accent].map(auraTint);
   const level = (needles[0] + needles[1]) / 2, lean = needles[1] - needles[0];
   const cx = (cover.left + cover.width / 2 - box.left) * AURA_SCALE, cy = (cover.top + cover.height / 2 - box.top) * AURA_SCALE;
   const base = size * 0.8;                                               // well past the cover's corners
@@ -105,7 +129,6 @@ function drawAura(canvas, needles, t) {
     const ty = dy > 1e-6 ? (h - cy) / dy : dy < -1e-6 ? cy / -dy : Infinity;
     return Math.max(0, Math.min(tx, ty) - margin);
   };
-  c.globalCompositeOperation = "lighter";
   colours.forEach((colour, k) => {
     c.beginPath();
     for (let i = 0; i <= 72; i++) {
@@ -114,11 +137,10 @@ function drawAura(canvas, needles, t) {
       const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
       if (i) c.lineTo(x, y); else c.moveTo(x, y);
     }
-    c.globalAlpha = Math.min(1, (0.14 + level * 0.3 - k * 0.03) * power);
+    c.globalAlpha = Math.min(.6, (0.15 + level * 0.3 - k * 0.03) * power);
     c.fillStyle = colour;
     c.fill();
   });
-  c.globalCompositeOperation = "source-over";
   for (const r of vu.ripples) {
     const age = (t - r.born) / 1.6;
     c.beginPath();
@@ -129,7 +151,7 @@ function drawAura(canvas, needles, t) {
       if (i) c.lineTo(x, y); else c.moveTo(x, y);
     }
     c.globalAlpha = Math.max(0, Math.min(1, (1 - age) * (1 - age) * 0.5 * r.strength * power));
-    c.strokeStyle = vu.colour || accent;
+    c.strokeStyle = colours[0];
     c.lineWidth = 1.5;
     c.stroke();
   }

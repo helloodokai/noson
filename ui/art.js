@@ -52,7 +52,11 @@ const seen = new IntersectionObserver(entries => {
 // a cover tile for a song, filled once its picture is ready
 function thumb(x, cls = "thumb") {
   const box = el("i", cls);
-  box.dataset.initial = (x.artist || x.title || "?").trim().charAt(0).toUpperCase();
+  const who = (x.artist || x.title || "?").trim();
+  box.dataset.initial = who.charAt(0).toUpperCase();
+  let h = 0;
+  for (const ch of who) h = (h * 31 + ch.codePointAt(0)) % 360;
+  box.style.setProperty("--h", h);                                   // the artist's own colour behind the initial
   const show = d => { if (d) { box.style.backgroundImage = `url("${d}")`; box.classList.add("in"); } };
   const got = covers.get(`${x.title}\n${x.artist}`);
   if (typeof got === "string") show(got);          // already here: shown still, since lists are redrawn often
