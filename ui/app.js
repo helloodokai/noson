@@ -798,6 +798,8 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight" && !$("next").disabled) $("next").click();
   if ((e.key === "+" || e.key === "=") && !$("keep").hidden) keepSong();
   if ((e.key === "-" || e.key === "_") && !$("nope").hidden) dislikeSong();
+  if ((e.key === "n" || e.key === "N") && !$("notes-open").hidden) $("notes-open").click();
+  if ((e.key === "p" || e.key === "P") && !$("playlist-open").hidden) $("playlist-open").click();
 });
 
 setInterval(refresh, 2500);

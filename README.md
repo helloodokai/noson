@@ -20,7 +20,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Your listening**: plays over the last two weeks and through the day, and your top artists, songs, rooms and sources, from what Noson has heard.
 - **Aura strength**: Settings sets how strong the glow behind the cover is, or turns it off.
 - **Media keys**: on a Mac, F7, F8 and F9 (and headphone buttons) go back, play or pause, and skip in the room on screen, and Control Center's Now Playing shows the song and its cover.
-- **Keys**: Space plays or pauses, ← and → skip, ↑ and ↓ change the volume, + saves the song and − marks it not for you, Esc goes back to now playing.
+- **Keys**: Space plays or pauses, ← and → skip, ↑ and ↓ change the volume, + saves the song and − marks it not for you, N opens the story and P makes more like this, Esc goes back to now playing.
 - **Updates**: Noson checks GitHub for a new version once a day and says so with a small note at the top (and a system notification, once). Update installs it; Later skips that version.
 - **Where it's from**: the service playing (Spotify, Apple Music, TuneIn, AirPlay and others) shows quietly beside the room names.
 - **Aura**: a soft glow in the song's colours breathes behind the cover, swelling on the beat. Sonos doesn't share the sound itself, so it's an impression made from the song's tempo, energy and the room's volume, not a measurement.
@@ -28,7 +28,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Saved songs**: keep what you like with its album art and notes; export as CSV or text.
 - **Not for me**: the minus beside Save marks a song you dislike: it is dimmed in Heard and left out of playlist and mood map suggestions.
 - **Heard**: a log of everything that played, to go back to.
-- **Notes** (optional): a model you choose (OpenAI, Anthropic, or Ollama on your own machine) writes
+- **The story** (optional): a model you choose (OpenAI, Anthropic, or Ollama on your own machine) writes
   about the track as it plays, with sources and pictures of the artist. You can pause it at any time.
 - **Sound card** (optional): beside the notes, the same model sizes the track up: genre and style, era,
   three moods, and a radar of energy, brightness, danceability, acoustic, vocals and tempo. It's the model's
@@ -37,7 +37,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Mood map** (optional): every song you've heard, placed by its sound card, brightness across and energy up. Settings can place songs in the background while Noson is open.
   Drag the dot to a feel to see your songs near it, and ask the model for new ones there.
   Songs the model names are checked against [MusicBrainz](https://musicbrainz.org); any it doesn't know are marked.
-- **Playlist** (optional): ask the same model for 20 songs that follow the one playing, then export them
+- **More like this** (optional): ask the same model for 20 songs that follow the one playing, then export them
   for Spotify or Apple Music.
 
 Everything stays on your computer, and Settings can clear any of it. Keys you type are kept in the
