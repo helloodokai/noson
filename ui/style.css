@@ -823,8 +823,8 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
        box-shadow: 0 0 0 .5px rgba(var(--on), .14), 0 24px 60px -20px rgba(0, 0, 0, .7); }
 .ask-box { display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
 .ask-box svg { width: 18px; height: 18px; opacity: .7; flex: none; }
-.ask.busy .ask-box svg { animation: ask-spin 2.4s linear infinite; color: var(--accent); opacity: 1; }
-@keyframes ask-spin { to { transform: rotate(360deg); } }
+.ask.busy .ask-box svg { animation: ask-wait 1.2s ease-in-out infinite alternate; color: var(--accent); }
+@keyframes ask-wait { from { opacity: .35; } to { opacity: 1; } }
 .ask-box input { flex: 1; font: inherit; font-size: 16px; color: inherit; background: none; border: 0; outline: none; padding: 6px 0; -webkit-user-select: text; user-select: text; }
 .ask-said { margin: 8px 10px 2px; font-size: 13px; opacity: .8; }
 .ask-steps { list-style: none; margin: 4px 10px 4px; padding: 0; font-size: 12px; }
