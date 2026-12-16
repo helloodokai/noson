@@ -185,6 +185,20 @@ pub fn set_group_volume(host: str, volume: i64) -> bool
     return send(host, Service.GroupRendering, "SetGroupVolume", f"{zero()}<DesiredVolume>{volume}</DesiredVolume>");
 }
 
+// Sets every speaker in hosts (addresses joined by commas) to the same volume, all at once.
+pub fn set_even(hosts: str, volume: i64) -> bool
+  requires volume >= 0 and volume <= 100
+  uses Net
+{
+    var reqs = list(HttpRequest);
+    for h in hosts.split(",") {
+        if private_ip(h) { reqs.push(soap_request(h, Service.Rendering, "SetVolume", f"{zero()}<Channel>Master</Channel><DesiredVolume>{volume}</DesiredVolume>")); }
+    }
+    var ok = reqs.len > 0;
+    for r in http_all(reqs) { if not r.ok { ok = false; } }
+    return ok;
+}
+
 pub fn set_volume(host: str, volume: i64) -> bool
   requires private_ip(host) and volume >= 0 and volume <= 100
   uses Net
@@ -479,6 +493,7 @@ fn facts_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{k
 fn aura_file() -> str uses Env, Alloc { return f"{config_dir()}/aura.txt"; }
 fn service_file() -> str uses Env, Alloc { return f"{config_dir()}/service.txt"; }
 fn map_bg_file() -> str uses Env, Alloc { return f"{config_dir()}/map-background.txt"; }
+fn keep_even_file() -> str uses Env, Alloc { return f"{config_dir()}/keep-even.txt"; }
 fn speaker_file() -> str uses Env, Alloc { return f"{config_dir()}/speaker.txt"; }
 fn notes_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.md"; }
 fn pictures_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/pictures/{key}.json"; }
@@ -1094,13 +1109,20 @@ pub fn set_music_service(choice: str) -> str uses Env, Fs {
 }
 
 // Whether songs heard are placed on the mood map in the background, while Noson runs (off unless turned on).
-pub fn map_in_background() -> bool uses Env, Fs(read) { return try_read_file(map_bg_file(), "").trim() == "on"; }
-
-pub fn set_map_in_background(on: bool) -> bool uses Env, Fs {
+// A setting kept as "on" or "off" in a file of its own
+fn switch_on(file: str) -> bool uses Fs(read) { return try_read_file(file, "").trim() == "on"; }
+fn set_switch(file: str, on: bool) -> bool uses Env, Fs {
     make_dir(config_dir());
-    if on { write_file(map_bg_file(), "on"); } else { write_file(map_bg_file(), "off"); }
+    if on { write_file(file, "on"); } else { write_file(file, "off"); }
     return on;
 }
+
+pub fn map_in_background() -> bool uses Env, Fs(read) { return switch_on(map_bg_file()); }
+pub fn set_map_in_background(on: bool) -> bool uses Env, Fs { return set_switch(map_bg_file(), on); }
+
+// Whether grouped speakers are kept at one volume: changing one, or the group, sets them all alike.
+pub fn keep_even() -> bool uses Env, Fs(read) { return switch_on(keep_even_file()); }
+pub fn set_keep_even(on: bool) -> bool uses Env, Fs { return set_switch(keep_even_file(), on); }
 
 pub fn open_link(url: str) -> bool uses Env, Proc
   requires starts_with(url, "https://") and not url.contains("\"")

@@ -383,7 +383,7 @@ function svgIcon(href) {
 // every room. Only offered when the rooms differ by more than a couple of steps.
 function evenOut(g) {
   const levels = g.rooms.map(r => r.volume);
-  if (g.rooms.length < 2 || Math.max(...levels) - Math.min(...levels) <= 2) return null;
+  if (keepEven || g.rooms.length < 2 || Math.max(...levels) - Math.min(...levels) <= 2) return null;
   const to = Math.round(levels.reduce((a, b) => a + b, 0) / levels.length);
   const b = el("button", "even");
   b.setAttribute("aria-label", `Set every speaker in this group to ${to}`);
@@ -436,7 +436,8 @@ function roomRow(r, g) {
   const n = el("span", "rvol", String(r.volume));
   vol.oninput = () => {
     r.volume = Number(vol.value); n.textContent = vol.value; fill(vol);
-    hold(`room:${r.id}`); sendRoom(r.host, r.volume);
+    hold(`room:${r.id}`);
+    if (evenGroup(g)) setEven(g, r.volume); else sendRoom(r.host, r.volume);
   };
   const mute = el("button", "rmute", r.muted ? "Muted" : "Mute");
   mute.onclick = () => { r.muted = !r.muted; hold(`room:${r.id}`); act(vow.set_mute(r.host, r.muted)); roomsDrawn = ""; renderRooms(); };
@@ -650,7 +651,7 @@ function moveDrag(e) {
     d.room.volume = v;
     d.tile.style.setProperty("--vol", `${v}%`);
     d.tile.querySelector(".vol").textContent = v;
-    sendRoom(d.room.host, v);
+    if (evenGroup(d.group)) setEven(d.group, v); else sendRoom(d.room.host, v);
   }
   if (d.mode === "move") {
     d.tile.style.transform = `translate(${dx}px, ${dy}px) rotate(${Math.max(-4, Math.min(4, dx / 40))}deg)`;
@@ -731,6 +732,7 @@ async function refresh() {
       if (old && held(`room:${r.id}`)) r.volume = old.volume;
     }
     home = h;
+    keepGroupsEven(h);
     if (!current() && shown.length) focus = (groupOf(shown[0]) || { id: focus }).id;
     const g = current();
     if (g) clock = { at: Date.now(), pos: g.track.position };
@@ -804,7 +806,47 @@ function groupVolume(v) {
   v = Math.max(0, Math.min(100, v));
   hold("gvol");
   $("gvol").value = v; $("gvoln").textContent = v; fill($("gvol"));
-  sendGroup(g.host, v);
+  if (evenGroup(g)) setEven(g, v); else sendGroup(g.host, v);
+}
+
+// Keep even (a setting): a group's speakers stay at one volume. Changing the group or any one room sets them all
+// alike, and a group that drifts apart (changed in the Sonos app, say) is brought back to its average.
+let keepEven = false;
+const evenGroup = g => keepEven && g.rooms.length > 1;
+const sendEven = throttle((hosts, v) => vow.set_even(hosts, v));
+function setEven(g, v) {
+  v = Math.max(0, Math.min(100, Math.round(v)));
+  for (const r of g.rooms) { r.volume = v; hold(`room:${r.id}`); paintLevel(r); }
+  sendEven(g.rooms.map(r => r.host).join(","), v);
+}
+// shows a room's level wherever it is drawn, without redrawing (a drag or a slider may be under the pointer)
+function paintLevel(r) {
+  for (const n of document.querySelectorAll(`[data-room="${r.id}"]`)) {
+    n.style.setProperty("--vol", `${r.volume}%`);
+    const shown = n.querySelector(".vol, .rvol");
+    if (shown) shown.textContent = r.volume;
+    const slider = n.querySelector('input[type="range"]');
+    if (slider && slider !== document.activeElement) { slider.value = r.volume; fill(slider); }
+  }
+}
+function keepGroupsEven(h) {
+  if (!keepEven) return;
+  for (const g of h.groups) {
+    if (g.rooms.length < 2 || g.rooms.some(r => held(`room:${r.id}`))) continue;
+    const levels = g.rooms.map(r => r.volume);
+    if (Math.max(...levels) !== Math.min(...levels)) setEven(g, levels.reduce((a, b) => a + b, 0) / levels.length);
+  }
+}
+function showKeepEven() {
+  for (const b of document.querySelectorAll("#keep-even button")) b.setAttribute("aria-checked", String((b.dataset.on === "1") === keepEven));
+}
+vow.keep_even().then(on => { keepEven = on; showKeepEven(); if (home) { keepGroupsEven(home); render(); } }).catch(() => {});
+for (const b of document.querySelectorAll("#keep-even button")) {
+  b.onclick = async () => {
+    keepEven = await vow.set_keep_even(b.dataset.on === "1").catch(() => keepEven);
+    showKeepEven();
+    if (home) { keepGroupsEven(home); render(); }
+  };
 }
 
 $("toggle").onclick = toggle;
