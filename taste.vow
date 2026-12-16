@@ -1,0 +1,162 @@
+import "heard";
+import "songs";
+import "stats";
+
+// Your taste, in your own words: what the model is told about you, built from what you saved, turned down, skipped
+// and played, with each song's sound card where there is one. Pure: main.vow hands it the lists and cards.
+
+fn shares_room(a: str, b: str) -> bool uses Alloc
+  example shares_room("Den + Office", "Office") == true
+  example shares_room("Den", "Office") == false
+{
+    for r in a.split(" + ") {
+        for s in b.split(" + ") {
+            if r.trim() == s.trim() { return true; }
+        }
+    }
+    return false;
+}
+
+// Songs skipped soon after they started: the next song in one of the same rooms came within two minutes. Talk on
+// the radio is not a song, and is never counted.
+pub fn skipped(all: List[Play]) -> List[Play] uses Alloc
+  example skipped(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:00,A,X,,,Den\n2026-12-15 08:01,B,Y,,,Den\n2026-12-15 08:05,C,Z,,,Den\n")).len == 1
+  example skipped(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:00,A,X,,,Den\n2026-12-15 08:01,B,Y,,,Den\n2026-12-15 08:05,C,Z,,,Den\n"))[0].title == "A"
+  example skipped(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:00,A,X,,,Den\n2026-12-15 08:01,B,Y,,,Office\n")).len == 0
+{
+    var out = list(Play);
+    var i = 0;
+    while i < all.len {
+        let p = all[i];
+        let start = play_minute(p.at);
+        if start >= 0 and not is_programme(p.title, p.artist, p.source) {
+            var j = i + 1;
+            var done = false;
+            while j < all.len and not done {
+                let q = all[j];
+                let t = play_minute(q.at);
+                if t > start + 1 { done = true; }
+                if not done and shares_room(p.rooms, q.rooms) and t >= start {
+                    out.push(p);
+                    done = true;
+                }
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+    return out;
+}
+
+// One song as the model reads it: "Title by Artist (jazz; mellow, warm; energy 4)".
+pub fn taste_line(title: str, artist: str, card: str) -> str uses Alloc
+  example taste_line("Go", "PSB", "") == "Go by PSB"
+  example taste_line("Go", "PSB", "{\"genre\": \"Pop\", \"moods\": [\"bright\"], \"scores\": {\"energy\": 7}}") == "Go by PSB (pop; bright; energy 7)"
+{
+    var s = title;
+    if artist.len > 0 { s = f"{title} by {artist}"; }
+    if card.len == 0 { return s; }
+    var moods = list(str);
+    var i = 0;
+    while i < json_len(card, "moods") and i < 3 {
+        moods.push(json_str(card, f"moods.{i}", ""));
+        i += 1;
+    }
+    let genre = json_str(card, "genre", "").to_lower();
+    var bits = genre;
+    if moods.len > 0 { bits = f"{bits}; {comma_list(moods)}"; }
+    return f"{s} ({bits}; energy {json_i64(card, "scores.energy", 5)})";
+}
+
+// The part of the day a play's time falls in.
+pub fn day_part(at: str) -> str uses Alloc
+  example day_part("2026-12-15 07:30") == "morning"
+  example day_part("2026-12-15 13:00") == "afternoon"
+  example day_part("2026-12-15 19:00") == "evening"
+  example day_part("2026-12-15 23:30") == "night"
+  example day_part("2026-12-15 03:00") == "night"
+{
+    if at.len < 13 { return ""; }
+    let h = parse_i64(at[11..13], -1);
+    if h >= 5 and h < 12 { return "morning"; }
+    if h >= 12 and h < 17 { return "afternoon"; }
+    if h >= 17 and h < 22 { return "evening"; }
+    if h >= 0 { return "night"; }
+    return "";
+}
+
+fn card_of(cards: Map[str, str], title: str, artist: str) -> str uses Alloc {
+    return cards.get_or(f"{title}\n{artist}", "");
+}
+
+fn newest_lines(title: str, xs: List[Song], cards: Map[str, str], limit: i64) -> str uses Alloc {
+    if xs.len == 0 { return ""; }
+    var out = f"\n{title}:\n";
+    var i = xs.len - 1;
+    var n = 0;
+    while i >= 0 and n < limit {
+        out = f"{out}- {taste_line(xs[i].title, xs[i].artist, card_of(cards, xs[i].title, xs[i].artist))}\n";
+        i -= 1;
+        n += 1;
+    }
+    return out;
+}
+
+// What the model is told about the listener, from their own lists; cards are the songs' sound cards by
+// "title\nartist" (a song without one is left out of the map).
+pub fn taste_facts(saved: List[Song], bad: List[Song], all: List[Play], cards: Map[str, str]) -> str uses Alloc
+  example taste_facts(list(Song), list(Song), list(Play), map(str, str)) == ""
+  example taste_facts(list_of([Song { saved: "", title: "Go", artist: "PSB", album: "", source: "", }]), list(Song), list(Play), map(str, str)).contains("- Go by PSB")
+  example taste_facts(list(Song), list(Song), plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:00,A,X,,,Den\n2026-12-15 08:01,B,Y,,,Den\n"), map(str, str)).contains("Skipped within a minute or two:\n- A by X")
+{
+    var out = "";
+    out = f"{out}{newest_lines("Songs I saved (newest first)", saved, cards, 40)}";
+    out = f"{out}{newest_lines("Songs I turned down (newest first)", bad, cards, 30)}";
+    var skips = list(Song);
+    for p in skipped(all) { skips.push(Song { saved: p.at, title: p.title, artist: p.artist, album: p.album, source: p.source, }); }
+    out = f"{out}{newest_lines("Skipped within a minute or two", skips, cards, 30)}";
+    var artists = list(str);
+    var parts = map(str, i64);
+    var part_genres = map(str, str);
+    for p in all {
+        if not is_programme(p.title, p.artist, p.source) {
+            artists.push(p.artist);
+            let part = day_part(p.at);
+            let card = card_of(cards, p.title, p.artist);
+            if part.len > 0 and card.len > 0 {
+                parts.set(part, parts.get_or(part, 0) + 1);
+                part_genres.set(part, f"{part_genres.get_or(part, "")}{json_str(card, "genre", "").to_lower()}\n");
+            }
+        }
+    }
+    let top = top_counts(stats_tally(artists), 10);
+    if top.len > 0 { out = f"{out}\nMost played artists: {count_line(top)}\n"; }
+    var lines = "";
+    for part in list_of(["morning", "afternoon", "evening", "night"]) {
+        if parts.has(part) {
+            let genres = top_counts(stats_tally(part_genres.get(part).split("\n")), 3);
+            lines = f"{lines}- {part}: {parts.get(part)} songs, mostly {count_line(genres)}\n";
+        }
+    }
+    if lines.len > 0 { out = f"{out}\nWhen I listen (songs with a sound card):\n{lines}"; }
+    return out.trim();
+}
+
+pub fn taste_system() -> str {
+    return "You keep a short profile of one listener's musical taste, for them to read and for another model to use when choosing music for them. Write plain British English in the second person, five to eight short lines, no headings, no markdown, no lists of song titles. Say what they love and when (time of day, energy, mood, genre, era), what they skip, and end with one line starting \"Not for you:\" that names the pattern in what they turned down. Use only the facts given; where they are thin, say less.";
+}
+
+pub fn taste_prompt(facts: str) -> str uses Alloc
+  example taste_prompt("x").ends_with("Write my taste profile.")
+{
+    return f"What Noson knows about my listening:\n\n{facts}\n\nWrite my taste profile.";
+}
+
+// A prompt with the listener's taste added, when there is one.
+pub fn with_taste(prompt: str, taste: str) -> str uses Alloc
+  example with_taste("Pick songs.", "") == "Pick songs."
+  example with_taste("Pick songs.", "You love jazz.") == "Pick songs.\n\nWhat I like, in my own profile (lean towards it, never against it):\nYou love jazz."
+{
+    if taste.trim().len == 0 { return prompt; }
+    return f"{prompt}\n\nWhat I like, in my own profile (lean towards it, never against it):\n{taste.trim()}";
+}

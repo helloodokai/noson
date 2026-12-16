@@ -16,6 +16,7 @@ import "notes";
 import "card";
 import "facts";
 import "stats";
+import "taste";
 import "spotify";
 import "moodmap";
 import "musicbrainz";
@@ -752,6 +753,53 @@ pub fn week_note_start(again: bool) -> NotesStart uses Env, Fs, Secret, Model, C
     return NotesStart { stream: chat_stream(chat_add(chat, "user", week_prompt(w))), cached: "", error: "", by: written_by(s, false), };
 }
 
+// --- your taste: a short profile in your own words, written by the model and yours to edit ---
+
+fn taste_file() -> str uses Env, Alloc { return f"{config_dir()}/taste.txt"; }
+
+// The profile, or "" before there is one. Playlists and mood picks are asked with it.
+pub fn taste() -> str uses Env, Fs(read) { return try_read_file(taste_file(), "").trim(); }
+
+pub fn set_taste(text: str) -> bool uses Env, Fs {
+    make_dir(config_dir());
+    write_file(taste_file(), text.trim());
+    return true;
+}
+
+// The sound cards of every song in these lists that has one, by "title\nartist".
+fn cards_of(saved: List[Song], bad: List[Song], all: List[Play]) -> Map[str, str] uses Env, Fs(read) {
+    var cards = map(str, str);
+    var asked = map(str, bool);
+    var pairs = list(Song);
+    for x in saved { pairs.push(x); }
+    for x in bad { pairs.push(x); }
+    for p in all { pairs.push(Song { saved: "", title: p.title, artist: p.artist, album: "", source: "", }); }
+    for x in pairs {
+        let key = f"{x.title}\n{x.artist}";
+        if x.title.len > 0 and not asked.has(key) {
+            asked.set(key, true);
+            let c = kept_card(x.title, x.artist);
+            if c.len > 0 { cards.set(key, c); }
+        }
+    }
+    return cards;
+}
+
+// Starts the model on a fresh profile from your listening (read it with stream_poll, keep it with set_taste);
+// "few" in error with too little to go on.
+pub fn taste_start() -> NotesStart uses Env, Fs(read), Secret, Model {
+    let saved = songs();
+    let bad = disliked();
+    let all = plays();
+    let facts = taste_facts(saved, bad, all, cards_of(saved, bad, all));
+    if facts.len == 0 or saved.len + all.len < 10 { return NotesStart { stream: 0, cached: "", error: "few", by: "", }; }
+    let s = ai_settings();
+    if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
+    if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
+    let chat = chat_think(chat_model(chat_new(taste_system()), model_spec(s)), false);
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", taste_prompt(facts))), cached: "", error: "", by: written_by(s, false), };
+}
+
 pub fn keep_week_note(text: str) -> bool uses Env, Fs, Clock {
     if text.trim().len == 0 { return false; }
     make_dir(cache_dir());
@@ -937,7 +985,7 @@ pub fn playlist_start(title: str, artist: str, album: str) -> NotesStart uses En
     if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
     if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
     let chat = chat_think(chat_model(chat_new(playlist_system()), model_spec(s)), s.think);
-    return NotesStart { stream: chat_stream(chat_add(chat, "user", playlist_prompt(title, artist, album))), cached: "",
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", with_taste(playlist_prompt(title, artist, album), taste()))), cached: "",
                         error: "", by: written_by(s, false), };
 }
 
@@ -1071,7 +1119,7 @@ pub fn mood_start(energy: i64, brightness: i64, near: str) -> NotesStart uses En
     if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
     if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
     let chat = chat_think(chat_model(chat_new(mood_system()), model_spec(s)), false);
-    return NotesStart { stream: chat_stream(chat_add(chat, "user", mood_prompt(energy, brightness, near))), cached: "",
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", with_taste(mood_prompt(energy, brightness, near), taste()))), cached: "",
                         error: "", by: written_by(s, false), };
 }
 

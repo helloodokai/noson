@@ -44,6 +44,7 @@ async function renderStats() {
   const hour = h => `${String(h).padStart(2, "0")}:00`;
   body.append(
     weekBlock(await vow.listening_week().catch(() => null)),
+    tasteBlock(await vow.taste().catch(() => "")),
     bars(s.days.map(d => d.n), s.days.map(d => day(d.name)), "The last two weeks"),
     bars(s.hours, s.hours.map((_, h) => hour(h)), "Through the day"),
     ranking("Artists", s.top_artists),
@@ -113,6 +114,62 @@ async function weekNote(note, again, fresh) {
       if (p.error || !text.trim()) { note.textContent = "The note on your week could not be written just now."; again.hidden = false; return; }
       await vow.keep_week_note(text);
       again.hidden = false;
+      return;
+    }
+    await wait(250);
+  }
+}
+
+// Your taste: a short profile the model writes from what you saved, turned down, skipped and played. It is
+// yours: edit it and it is kept as you leave it. Playlists and mood picks lean on it.
+let tasteStream = 0;
+function tasteBlock(text) {
+  const wrap = el("section", "stat-block taste");
+  wrap.append(el("h3", "", "Your taste"));
+  const box = el("textarea", "taste-text");
+  box.setAttribute("aria-label", "Your taste, in your own words");
+  box.placeholder = "What you like, in a few lines. Noson can write it from your listening.";
+  box.value = text;
+  box.dataset.vowNodrag = "";
+  const said = el("span", "taste-said", "");
+  const write = el("button", "week-again", text ? "Write it again from my listening" : "Write it from my listening");
+  const fit = () => { box.style.height = "auto"; box.style.height = `${box.scrollHeight + 2}px`; };
+  box.oninput = fit;
+  box.onchange = async () => { await vow.set_taste(box.value); said.textContent = "Kept"; setTimeout(() => { said.textContent = ""; }, 2000); };
+  write.onclick = () => writeTaste(box, write, said, fit);
+  const foot = el("div", "taste-foot");
+  foot.append(write, said);
+  wrap.append(box, foot, el("p", "say small", "Built from the songs you saved, turned down and skipped, and when you listen. Playlists and mood picks lean on it. Edit it as you like."));
+  requestAnimationFrame(fit);
+  if (!text) writeTaste(box, write, said, fit);
+  return wrap;
+}
+
+async function writeTaste(box, write, said, fit) {
+  if (tasteStream) vow.stream_stop(tasteStream).catch(() => {});
+  write.disabled = true;
+  said.textContent = "Writing…";
+  const s = await vow.taste_start().catch(e => ({ stream: 0, error: String(e.message || e) }));
+  if (!s.stream) {
+    write.disabled = false;
+    said.textContent = s.error === "few" ? "A little more listening first."
+      : s.error === "connect" || s.error === "model" ? "Choose a model in Settings first." : "Could not write it just now.";
+    return;
+  }
+  const id = tasteStream = s.stream;
+  let text = "";
+  for (;;) {
+    if (id !== tasteStream || $("stats").hidden) { vow.stream_stop(id).catch(() => {}); write.disabled = false; return; }
+    const p = await vow.stream_poll(id).catch(e => ({ text: "", done: true, error: String(e.message || e) }));
+    text += p.text;
+    if (text) { box.value = text; fit(); }
+    if (p.done) {
+      tasteStream = 0;
+      write.disabled = false;
+      if (p.error || !text.trim()) { said.textContent = "Could not write it just now."; return; }
+      await vow.set_taste(text);
+      write.textContent = "Write it again from my listening";
+      said.textContent = "Kept";
       return;
     }
     await wait(250);

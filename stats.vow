@@ -190,7 +190,7 @@ fn week_cards_example() -> Week uses Alloc {
 }
 
 // Texts joined by commas; "none" for no texts.
-fn comma_list(xs: List[str]) -> str uses Alloc
+pub fn comma_list(xs: List[str]) -> str uses Alloc
   example comma_list(list_of(["a", "b"])) == "a, b"
   example comma_list(list(str)) == "none"
 {
@@ -201,7 +201,7 @@ fn comma_list(xs: List[str]) -> str uses Alloc
     return out;
 }
 
-fn count_line(cs: List[Count]) -> str uses Alloc
+pub fn count_line(cs: List[Count]) -> str uses Alloc
   example count_line(list_of([Count { name: "jazz", n: 3, }, Count { name: "rock", n: 1, }])) == "jazz (3), rock (1)"
   example count_line(list(Count)) == "none"
 {

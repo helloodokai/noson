@@ -141,7 +141,7 @@ pub fn is_programme(title: str, artist: str, source: str) -> bool uses Alloc
 }
 
 // Minutes since 1970 for a play's "2026-12-15 17:55"; -1 if it is not in that form.
-fn play_minute(at: str) -> i64 uses Alloc
+pub fn play_minute(at: str) -> i64 uses Alloc
   example play_minute("1970-01-02 01:05") == 1505
   example play_minute("1") == -1
 {
