@@ -33,44 +33,68 @@ async function loadHeard() {
   renderHeard();
 }
 
+// The heard list draws a page of rows at a time; the next page comes as the last one scrolls into view.
+const HEARD_PAGE = 60;
+const heardPage = { shown: 0, day: "", on: new Set() };
+const heardMore = new IntersectionObserver(seen => { if (seen.some(e => e.isIntersecting)) moreHeard(); }, { root: $("heard"), rootMargin: "600px" });
+
 function renderHeard() {
   const q = $("heard-find").value.trim();
   $("heard-count").textContent = heardList.length === 1 ? "1 play" : `${heardList.length} plays`;
+  heardMore.disconnect();
   if (!heardList.length) {
     $("heard-days").replaceChildren(el("p", "empty", q ? "Nothing heard matches that." : "Nothing yet. Every track that plays on any of your speakers is written down here."));
     return;
   }
-  const out = [];
-  let last = "";
   // what is playing now, anywhere: its newest row gets moving bars in place of its time
-  const on = new Set((home ? home.groups : []).filter(playing).map(g => `${g.track.title}\n${g.track.artist}`));
-  for (const x of heardList) {
+  heardPage.on = new Set((home ? home.groups : []).filter(playing).map(g => `${g.track.title}\n${g.track.artist}`));
+  heardPage.shown = 0;
+  heardPage.day = "";
+  $("heard-days").replaceChildren();
+  moreHeard();
+}
+
+function moreHeard() {
+  const list = $("heard-days");
+  list.querySelector(".heard-more")?.remove();
+  const out = [];
+  for (const x of heardList.slice(heardPage.shown, heardPage.shown + HEARD_PAGE)) {
     const d = day(x.at);
-    if (d !== last) { out.push(el("h3", "day", d)); last = d; }
-    const row = el("div", isProgramme(x) ? "song heard-row programme-row" : "song heard-row");
-    if (isDisliked(x)) { row.classList.add("disliked-row"); row.title = "Not for you"; }
-    const key = `${x.title}\n${x.artist}`;
-    if (on.delete(key)) {
-      row.classList.add("now-row");
-      const bars = el("time", "bars-now");
-      bars.title = "Playing now";
-      bars.append(el("i"), el("i"), el("i"));
-      row.append(bars);
-    } else row.append(el("time", "", x.at.slice(11)));
-    const what = el("div", "what");
-    what.append(el("b", "", x.title), el("span", "", [x.artist, x.album].filter(Boolean).join(" · ")));
-    withThumb(what, x);
-    const from = el("span", "from", [x.rooms, x.source].filter(Boolean).join(" · "));
-    const read = el("button", "act", "Notes");
-    read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
-    const keep = el("button", "act", "Save");
-    keep.onclick = () => act(vow.save_song(stamp(), x.title, x.artist, x.album, x.source, "").then(l => { savedSongs = l; keep.textContent = "Saved"; }));
-    const drop = el("button", "drop", "Remove");
-    drop.onclick = () => act(vow.forget_play(x.at, x.title, x.rooms).then(loadHeard));
-    row.append(what, from, serviceLinks(x), read, keep, drop);
-    out.push(row);
+    if (d !== heardPage.day) { out.push(el("h3", "day", d)); heardPage.day = d; }
+    out.push(heardRow(x));
   }
-  $("heard-days").replaceChildren(...out);
+  heardPage.shown += HEARD_PAGE;
+  list.append(...out);
+  if (heardPage.shown < heardList.length) {
+    const more = el("p", "heard-more", "");
+    list.append(more);
+    heardMore.observe(more);
+  }
+}
+
+function heardRow(x) {
+  const row = el("div", isProgramme(x) ? "song heard-row programme-row" : "song heard-row");
+  if (isDisliked(x)) { row.classList.add("disliked-row"); row.title = "Not for you"; }
+  const key = `${x.title}\n${x.artist}`;
+  if (heardPage.on.delete(key)) {
+    row.classList.add("now-row");
+    const bars = el("time", "bars-now");
+    bars.title = "Playing now";
+    bars.append(el("i"), el("i"), el("i"));
+    row.append(bars);
+  } else row.append(el("time", "", x.at.slice(11)));
+  const what = el("div", "what");
+  what.append(el("b", "", x.title), el("span", "", [x.artist, x.album].filter(Boolean).join(" · ")));
+  withThumb(what, x);
+  const from = el("span", "from", [x.rooms, x.source].filter(Boolean).join(" · "));
+  const read = el("button", "act", "Notes");
+  read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
+  const keep = el("button", "act", "Save");
+  keep.onclick = () => act(vow.save_song(stamp(), x.title, x.artist, x.album, x.source, "").then(l => { savedSongs = l; keep.textContent = "Saved"; }));
+  const drop = el("button", "drop", "Remove");
+  drop.onclick = () => act(vow.forget_play(x.at, x.title, x.rooms).then(loadHeard));
+  row.append(what, from, serviceLinks(x), read, keep, drop);
+  return row;
 }
 
 // ---------- notes: a model writes about the track while it plays ----------

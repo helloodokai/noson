@@ -772,3 +772,8 @@ select:disabled { opacity: .35; }
 svg.kind { flex: none; width: 14px; height: 14px; stroke-width: 1.7; opacity: .7; }
 .rname svg.kind { width: 17px; height: 17px; }
 svg.kind.unknown { opacity: .25; }
+.heard-more { height: 1px; }
+.keys { display: grid; gap: 7px; }
+.key-row { display: grid; grid-template-columns: 130px 1fr; align-items: baseline; gap: 12px; font-size: 13px; }
+.key-row span { opacity: .7; }
+kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; justify-self: start; padding: 4px 7px; border-radius: 5px; background: rgba(var(--on), .1); box-shadow: inset 0 -1px 0 rgba(var(--on), .12); white-space: nowrap; }
