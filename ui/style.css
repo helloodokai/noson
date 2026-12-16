@@ -92,7 +92,6 @@ h1 { font-size: 34px; line-height: 1.1; font-weight: 600; letter-spacing: -.022e
 .play { width: 58px; height: 58px; border-radius: 50%; background: rgb(var(--on)); color: var(--deep); display: grid; place-items: center; font-size: 26px;
         box-shadow: 0 10px 30px -8px rgba(0, 0, 0, .5), 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent); transition: transform .12s var(--ease), box-shadow .4s; }
 .play:hover { box-shadow: 0 10px 30px -8px rgba(0, 0, 0, .5), 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent); }
-.play.paused svg { transform: translateX(1.5px); }
 .modes { margin-left: auto; display: flex; gap: 16px; }
 .mode { font-size: 12px; font-weight: 500; opacity: .4; transition: opacity .2s; }
 .mode:hover { opacity: .7; }
@@ -196,14 +195,11 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 [data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .35s; }
 .top button:last-child::after { left: auto; right: 0; transform: translateY(-3px); }
 .top button:last-child:hover::after, .top button:last-child:focus-visible::after { transform: none; }
-/* one place to close every screen: an x at the top right, where the top bar's icons are */
-.close { position: fixed; top: 12px; right: 18px; z-index: 30; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
-         opacity: .7; background: rgba(var(--on), .08); transition: opacity .2s, background .2s; }
-.close:hover, .close:focus-visible { opacity: 1; background: rgba(var(--on), .16); }
-.close svg.icon { width: 17px; height: 17px; }
-.close::after { left: auto !important; right: 0; transform: translateY(-3px) !important; }
-.close:hover::after, .close:focus-visible::after { transform: none !important; }
-.library-head { padding-right: 46px; }
+/* one way back from every screen: "‹ Now playing" at the top left, lined up with the screen's own edge */
+.close { position: fixed; top: 12px; left: var(--pad-x); z-index: 30; display: flex; align-items: center; gap: 3px; margin-left: -5px;
+         padding: 5px 10px 5px 4px; border-radius: 999px; font-size: 12px; font-weight: 500; opacity: .6; transition: opacity .2s, background .2s; }
+.close:hover, .close:focus-visible { opacity: 1; background: rgba(var(--on), .08); }
+.close svg.icon { width: 16px; height: 16px; stroke-width: 2.2; }
 /* an icon in a pill, with its tooltip above (the footer sits at the bottom) */
 .pill.icon-pill { position: relative; display: grid; place-items: center; width: 27px; height: 27px; padding: 0; }
 .icon-pill svg.icon { width: 15px; height: 15px; stroke-width: 2.2; }
@@ -556,27 +552,6 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .rank b { font-weight: 500; opacity: .55; font-variant-numeric: tabular-nums; }
 .rank i { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--accent); opacity: .45; }
 
-/* alarms */
-.alarm-list { max-width: 760px; margin-top: 18px; display: grid; gap: 10px; }
-.alarm { display: grid; grid-template-columns: auto auto 1fr; grid-template-areas: "time on days" "room vol vol" "music music del";
-  gap: 12px 18px; align-items: center; padding: 16px 18px; border-radius: 14px; background: rgba(var(--on), .05); transition: opacity .2s; }
-.alarm.off > :not(.alarm-on):not(.alarm-del) { opacity: .45; }
-.alarm input[type=time] { grid-area: time; font: inherit; font-size: 28px; font-weight: 300; font-variant-numeric: tabular-nums; background: none; border: 0; color: inherit; }
-.alarm input[type=time]::-webkit-calendar-picker-indicator { filter: invert(1); opacity: .4; }
-.alarm-on { grid-area: on; width: 34px; height: 20px; border-radius: 10px; background: rgba(var(--on), .18); position: relative; transition: background .2s; }
-.alarm-on::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
-.alarm-on[aria-checked=true] { background: var(--accent); }
-.alarm-on[aria-checked=true]::after { transform: translateX(14px); }
-.alarm-days { grid-area: days; display: flex; gap: 4px; justify-content: flex-end; }
-.alarm-days button { width: 26px; height: 26px; border-radius: 50%; font-size: 11px; font-weight: 600; opacity: .45; }
-.alarm-days button[aria-pressed=true] { opacity: 1; background: rgba(var(--on), .14); }
-.alarm select { grid-area: room; font: inherit; font-size: 13px; color: inherit; background: rgba(var(--on), .08); border: 0; border-radius: 8px; padding: 5px 8px; }
-.alarm-vol { grid-area: vol; display: grid; grid-template-columns: 1fr 26px; gap: 10px; align-items: center; font-size: 11px; }
-.alarm-vol b { font-weight: 500; opacity: .7; text-align: right; font-variant-numeric: tabular-nums; }
-.alarm-music { grid-area: music; font-size: 12px; opacity: .5; }
-.alarm-del { grid-area: del; justify-self: end; font-size: 12px; opacity: .45; }
-.alarm-del:hover { opacity: .9; }
-.alarm-del[data-sure="1"] { opacity: 1; color: #ff8a80; }
 
 /* a phone: the page runs under the status bar and above the home indicator (0 on a computer) */
 :root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
@@ -685,7 +660,7 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--acc
 .programme-row:hover { opacity: .9; }
 /* lists use the window: full width, with margins that grow on wide screens */
 @media (min-width: 901px) { .library { padding-left: clamp(48px, 7vw, 160px); padding-right: clamp(48px, 7vw, 160px); } }
-.days, .alarm-list, .stats { max-width: none; }
+.days, .stats { max-width: none; }
 
 /* the murmuration: sharp dots over the blurred aura, behind the cover */
 .flock { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: -1; }
@@ -727,7 +702,7 @@ a { text-decoration-thickness: from-font; text-underline-offset: .2em; }
 .library, .prose, #room-list { scrollbar-gutter: stable; }
 
 /* every dropdown: the system arrow is gone; a drawn chevron in the text colour sits a comfortable step in from the edge */
-select, .rmove, .settings select, .alarm select { -webkit-appearance: none; appearance: none; padding-right: 30px !important;
+select, .rmove, .settings select { -webkit-appearance: none; appearance: none; padding-right: 30px !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='white' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-position: right 12px center; background-size: 9px 6px; background-repeat: no-repeat; }
 select:disabled { opacity: .35; }
@@ -743,9 +718,17 @@ select:disabled { opacity: .35; }
 /* squircles: continuous corners on every card, tile, frame and field where the engine has them */
 @supports (corner-shape: squircle) {
   .group, .room, .rgroup, .alone, .settings .group-set, select, input[type=search], input[type=text], input[type=password],
-  .library-head input, .eq-panel, .news, .alarm, .art { corner-shape: squircle; }
+  .library-head input, .eq-panel, .news, .art { corner-shape: squircle; }
   .group { border-radius: 26px; }
   .room { border-radius: 20px; }
   .rgroup { border-radius: 24px; }
-  select, .rmove, .settings select, .alarm select, input[type=search], input[type=text], input[type=password] { border-radius: 16px; }
+  select, .rmove, .settings select, input[type=search], input[type=text], input[type=password] { border-radius: 16px; }
 }
+
+/* panels: one side margin for the content and the way back, and room above the heading for the way back */
+:root { --pad-x: 48px; }
+@media (min-width: 901px) { :root { --pad-x: clamp(48px, 7vw, 160px); } }
+@media (max-width: 900px), (max-height: 600px) { :root { --pad-x: 28px; } }
+@media (max-width: 560px) { :root { --pad-x: 18px; } }
+.library { padding-inline: var(--pad-x); padding-top: calc(var(--nav-top) + 46px + var(--safe-top)); }
+.reading .close { left: 18px; background: color-mix(in srgb, var(--deep) 55%, transparent); opacity: .8; }

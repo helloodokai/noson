@@ -15,7 +15,6 @@ import "heard";
 import "notes";
 import "card";
 import "facts";
-import "alarms";
 import "stats";
 import "spotify";
 import "moodmap";
@@ -254,45 +253,6 @@ pub fn join(host: str, coordinator: str) -> bool
 // The room leaves its group and stands alone.
 pub fn leave(host: str) -> bool requires private_ip(host) uses Net {
     return send(host, Service.Transport, "BecomeCoordinatorOfStandaloneGroup", zero());
-}
-
-// --- alarms ---
-
-// Every alarm the household has (any speaker answers for all of them), earliest first.
-pub fn alarms(host: str) -> List[Alarm] requires private_ip(host) uses Net timeout 4 {
-    let q = soap_request(host, Service.Alarms, "ListAlarms", "");
-    let r = http_request(q.method, q.url, q.headers, q.body);
-    if not r.ok { return list(Alarm); }
-    return parse_alarms(r.body);
-}
-
-// Saves an alarm: a new one when id is "", else the one with that id. time is H:MM; days are seven 0/1
-// marks, Sunday first. The rest (its music, how it plays) is kept as it was, or the Sonos chime for a new one.
-pub fn save_alarm(host: str, id: str, time: str, days: str, room: str, volume: i64, enabled: bool) -> bool
-  requires private_ip(host) and starts_with(room, "RINCON_") and volume >= 0 and volume <= 100
-  uses Net timeout 4
-{
-    let start = alarm_time(time);
-    if start.len == 0 { return false; }
-    var a = Alarm { id: "", time: time, days: "DAILY", enabled: true, room: room, uri: "x-rincon-buzzer:0", meta: "",
-                    music: "", mode: "NORMAL", volume: volume, linked: false, duration: "02:00:00", };
-    if id.len > 0 {
-        var found = false;
-        for x in alarms(host) {
-            if x.id == id { a = x; found = true; }
-        }
-        if not found { return false; }
-    }
-    a.days = alarm_recurrence(days);
-    a.room = room;
-    a.volume = volume;
-    a.enabled = enabled;
-    if id.len > 0 { return send(host, Service.Alarms, "UpdateAlarm", alarm_args(a, start)); }
-    return send(host, Service.Alarms, "CreateAlarm", alarm_args(a, start));
-}
-
-pub fn remove_alarm(host: str, id: str) -> bool requires private_ip(host) and id.len > 0 uses Net timeout 4 {
-    return send(host, Service.Alarms, "DestroyAlarm", arg("ID", id));
 }
 
 // --- playing songs on a speaker, through Spotify ---

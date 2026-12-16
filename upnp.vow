@@ -6,7 +6,7 @@ pub struct Track { title: str, artist: str, album: str, art: str, source: str, s
 pub struct Favorite { title: str, art: str, uri: str, meta: str, }
 
 // The speaker services this app talks to.
-pub union Service { Transport, Rendering, GroupRendering, Topology, Content, Alarms, }
+pub union Service { Transport, Rendering, GroupRendering, Topology, Content, }
 
 // --- XML text ---
 
@@ -136,7 +136,6 @@ pub fn service_path(s: Service) -> str
         GroupRendering => { return "/MediaRenderer/GroupRenderingControl/Control"; }
         Topology => { return "/ZoneGroupTopology/Control"; }
         Content => { return "/MediaServer/ContentDirectory/Control"; }
-        Alarms => { return "/AlarmClock/Control"; }
     }
 }
 
@@ -150,7 +149,6 @@ pub fn service_urn(s: Service) -> str
         GroupRendering => { name = "GroupRenderingControl"; }
         Topology => { name = "ZoneGroupTopology"; }
         Content => { name = "ContentDirectory"; }
-        Alarms => { name = "AlarmClock"; }
     }
     return f"urn:schemas-upnp-org:service:{name}:1";
 }
