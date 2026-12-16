@@ -134,6 +134,7 @@ function render() {
   renderRooms();
   if (!$("library").hidden) renderLibrary();
   if (!$("saved").hidden) renderSaved();
+  if (typeof mediaSync === "function") mediaSync();   // mediakeys.js
 }
 
 // the rooms playing, and quietly after them the service it comes from (with its mark when there is one)
@@ -253,6 +254,13 @@ function renderNow() {
   if ($("art").dataset.src !== data) showCover(data);
   $("art").classList.toggle("paused", !playing(g));
   showWhere(g);
+  // a new song: its name settles in, line by line, rather than swapping in place
+  const song = `${g.id}|${t.title}|${t.artist}`;
+  if ($("title").dataset.song !== song) {
+    const first = !$("title").dataset.song;
+    $("title").dataset.song = song;
+    if (!first) for (const id of ["title", "artist", "album"]) { $(id).classList.remove("swap"); void $(id).offsetWidth; $(id).classList.add("swap"); }
+  }
   $("title").textContent = t.title || "Nothing playing";
   $("artist").textContent = t.artist;
   $("album").textContent = t.album !== t.title ? t.album : "";
@@ -264,7 +272,12 @@ function renderNow() {
   $("keep").textContent = kept ? "Saved" : "Save song";
 
   const on = playing(g);
-  $("toggle").querySelector("use").setAttribute("href", on ? "#i-pause" : "#i-play");
+  const icon = on ? "#i-pause" : "#i-play", use = $("toggle").querySelector("use");
+  if (use.getAttribute("href") !== icon) {
+    use.setAttribute("href", icon);
+    const svg = $("toggle").querySelector("svg");
+    svg.classList.remove("turn"); void svg.getBoundingClientRect(); svg.classList.add("turn");
+  }
   $("toggle").classList.toggle("paused", !on);
   $("toggle").setAttribute("aria-label", on ? "Pause" : "Play");
   for (const id of ["prev", "next", "shuffle", "repeat"]) $(id).disabled = live(g);

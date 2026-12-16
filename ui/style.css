@@ -631,3 +631,40 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 /* a song with no picture yet: its artist's initial on the artist's own colour */
 .thumb:not(.in), .song .cover:not(.in) { background-image: linear-gradient(135deg, hsl(var(--h, 230) 32% 34%), hsl(calc(var(--h, 230) + 30) 38% 18%)); }
 .thumb:not(.in)::after, .song .cover:not(.in)::after { opacity: .75; color: #fff; }
+
+/* ---------- finish ---------- */
+/* a new song's name settles in, title first */
+.swap { animation: settle .6s var(--ease) both; }
+#artist.swap { animation-delay: .06s; }
+#album.swap { animation-delay: .12s; }
+@keyframes settle { from { opacity: 0; transform: translateY(6px); filter: blur(4px); } }
+/* the play button's icon turns over as it changes */
+.play svg.turn { animation: turn .35s var(--ease); }
+@keyframes turn { from { transform: scale(.4) rotate(-30deg); opacity: 0; } }
+/* type: headings break into even lines; long words never push out of their box */
+h1, h2, .library-head h2 { text-wrap: balance; }
+.prose p { text-wrap: pretty; }
+/* the progress line thickens under the pointer, as a hint that it can be moved */
+.line { transition: height .2s var(--ease); cursor: pointer; }
+.time:not(.live):hover .line { height: 6px; border-radius: 3px; }
+.time:not(.live):hover { opacity: .85; }
+.time { transition: opacity .2s; }
+/* buttons answer the pointer: a lift on hover, a press as they are pressed */
+.skip { transition: transform .12s var(--ease), opacity .2s; }
+.skip:not(:disabled):hover { opacity: 1; transform: scale(1.08); }
+.pill, .keep { transition: transform .15s var(--ease), background .2s, box-shadow .2s, opacity .2s; }
+.pill:not(:disabled):active, .keep:active { transform: scale(.96); }
+.play:active { transform: scale(.93); }
+/* the open panel's icon stays lit */
+.top button.on { opacity: 1; background: rgba(255, 255, 255, .12); }
+/* keyboard focus: one clear ring everywhere, never on a click */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 65%, white); outline-offset: 2px; }
+/* thin scrollbars in the colour of the page */
+.library, .reading, .prose, .days { scrollbar-width: thin; scrollbar-color: rgba(var(--on), .2) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(var(--on), .16); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--on), .3); }
+::-webkit-scrollbar-track { background: transparent; }
+input::selection, textarea::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+@media (prefers-reduced-motion: reduce) { .swap, .play svg.turn, .art-leaving { animation-duration: .01s; } }

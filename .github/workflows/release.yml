@@ -26,7 +26,7 @@ jobs:
           git clone --quiet https://github.com/helloodokai/vow.git "$RUNNER_TEMP/vow"
           git -C "$RUNNER_TEMP/vow" checkout --quiet "$(cat VOW_REF)"
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential clang libsqlite3-dev
+        run: sudo apt-get update && sudo apt-get install -y build-essential clang libsqlite3-dev libwebkit2gtk-4.1-dev
       - name: Test
         run: for f in *.vow; do "$RUNNER_TEMP/vow/bin/vowc" test "$f"; done
       - name: Build (macOS)
