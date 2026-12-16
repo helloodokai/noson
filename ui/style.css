@@ -341,7 +341,22 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .page footer .status { flex: 1; font-size: 11px; opacity: .45; }
 
 /* ---------- settings ---------- */
-.settings .group-set { max-width: 560px; margin-bottom: 34px; }
+.settings .group-set { max-width: 560px; margin-bottom: 34px; break-inside: avoid; }
+/* wide windows: the sections flow into columns */
+.set-cols { columns: 400px 3; column-gap: 56px; }
+.set-cols .group-set { max-width: none; display: inline-block; width: 100%; }
+/* the version, and updates, at the top */
+.update-band { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; max-width: 1400px; padding: 18px 22px; margin-bottom: 36px; border-radius: 14px; background: rgba(var(--on), .07); }
+.update-what { flex: 1 1 260px; min-width: 0; }
+.update-what b { font-size: 17px; font-weight: 600; }
+.update-what b span { opacity: .55; font-weight: 500; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.update-what p { margin: 4px 0 0; font-size: 13px; opacity: .7; }
+.update-what .link { font: inherit; color: inherit; padding: 0; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(var(--on), .35); }
+.update-go { flex: none; font-size: 13px; font-weight: 600; padding: 9px 18px; border-radius: 20px; background: rgba(var(--on), .14); transition: background .2s, filter .2s; }
+.update-go:hover { background: rgba(var(--on), .22); }
+.update-go.go { color: rgba(0, 0, 0, .82); background: var(--accent); }
+.update-go.go:hover { filter: brightness(1.1); }
+.update-go:disabled { opacity: .5; }
 .settings h3 { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .5; margin: 0 0 10px; }
 .settings .say { opacity: .65; margin-bottom: 14px; max-width: 52ch; }
 .settings .warn { color: #ffb4a8; opacity: 1; margin-top: 12px; }
@@ -359,10 +374,6 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .settings input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .settings .ok { color: var(--accent); font-weight: 500; }
 .settings .clear { font-size: 12px; font-weight: 500; opacity: .6; }
-/* once there is an update, the button says so: filled, in the accent colour */
-.settings .clear.go { opacity: 1; color: rgba(0, 0, 0, .82); background: var(--accent); padding: 6px 14px; border-radius: 20px; font-weight: 600; }
-.settings .clear.go:hover { filter: brightness(1.1); }
-.settings .clear.go:disabled { opacity: .5; }
 .settings .clear:hover { opacity: 1; }
 .settings .clear.sure { opacity: 1; color: #ff6961; }
 

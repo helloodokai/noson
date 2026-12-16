@@ -1,7 +1,7 @@
 // Noson's own version, and whether a release on GitHub is newer. Pure.
 
 // The version of this build; the release workflow checks that the tag matches it.
-pub fn version() -> str uses Alloc { return "1.8.4"; }
+pub fn version() -> str uses Alloc { return "1.8.5"; }
 
 // GitHub's record of the latest release.
 pub fn releases_url() -> str uses Alloc { return "https://api.github.com/repos/helloodokai/noson/releases/latest"; }
@@ -59,10 +59,11 @@ pub fn release_tag(answer: str) -> str uses Alloc
     return json_str(answer, "tag_name", "");
 }
 
-// --- checking by itself, once a day ---
+// --- checking by itself, once an hour ---
 
-// What the app remembers about updates, one line: the day it last asked GitHub, the latest version it heard
-// of, the version you chose to skip, and the version it last told the system about. "2026-12-15|1.6.0||1.6.0"
+// What the app remembers about updates, one line: "2026-12-15 09|1.6.0||1.6.0".
+// What Noson last heard about versions: the hour it last asked GitHub ("2026-12-16 09"), the latest version,
+// the one you skipped, and the one it last told the system's notifications about.
 pub struct UpdateMemory { day: str, latest: str, skipped: str, told: str, }
 
 pub fn update_memory(text: str) -> UpdateMemory uses Alloc

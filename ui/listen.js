@@ -462,13 +462,21 @@ async function openSettings() {
   $("ai-address").value = s.address || "";
   showProvider(s.provider);
   $("version").textContent = await vow.current_version();
+  const n = await vow.update_news().catch(() => null);
+  if (n && n.latest && n.tell && !$("update-check").dataset.latest) offerUpdate(n.latest);
 }
 
 // ---------- updates and support ----------
 
 const SPONSOR = "https://github.com/sponsors/helloodokai", KOFI = "https://ko-fi.com/helloodokai";
 
-function updateSaid(text) { $("update-said").hidden = !text; $("update-said").textContent = text; }
+function updateSaid(text) { $("update-said").hidden = !text; $("update-intro").hidden = !!text; $("update-said").textContent = text; }
+// shows a version waiting to be installed on the button, filled in the accent colour
+function offerUpdate(latest) {
+  const b = $("update-check");
+  b.dataset.latest = latest; b.textContent = `Update to ${latest}`; b.classList.add("go");
+  updateSaid(`Noson ${latest} is out. Your saved songs, notes and settings stay as they are.`);
+}
 
 $("update-check").onclick = async () => {
   const b = $("update-check");
@@ -484,11 +492,10 @@ $("update-check").onclick = async () => {
   b.disabled = false;
   if (u.error) { updateSaid(u.error); return; }
   if (!u.newer) { updateSaid(`You have the latest version (${u.current}).`); return; }
-  b.dataset.latest = u.latest; b.textContent = `Update to ${u.latest}`; b.classList.add("go");
-  updateSaid(`Noson ${u.latest} is out. Your saved songs, notes and settings stay as they are.`);
+  offerUpdate(u.latest);
 };
 
-// News of a new version, checked by itself: once a day at most (Vow remembers), first a little after starting
+// News of a new version, checked by itself: once an hour at most (Vow remembers), first a little after starting
 // so it never slows the start, then every few hours for an app left open. "Later" skips that version.
 async function updateNews() {
   const n = await vow.update_news().catch(() => null);
@@ -507,7 +514,7 @@ $("news-update").onclick = async () => {
 };
 $("news-later").onclick = () => { vow.skip_update($("news").dataset.latest).catch(() => {}); $("news").hidden = true; };
 setTimeout(updateNews, 15000);
-setInterval(updateNews, 6 * 3600 * 1000);
+setInterval(updateNews, 3600 * 1000);
 
 $("sponsor").onclick = () => openLink(SPONSOR);
 $("kofi").onclick = () => openLink(KOFI);

@@ -1235,12 +1235,14 @@ fn update_file() -> str uses Env, Alloc { return f"{config_dir()}/update.txt"; }
 
 pub struct UpdateNews { latest: str, tell: bool, }
 
-// Asks GitHub at most once a day by itself; otherwise answers from what it heard last. tell is true when there is
-// a newer version you have not skipped. The first time it hears of a version it also says so to the system's
-// notifications (Mac and Linux), once.
+// Asks GitHub at most once an hour by itself (versions can come out several times a day); otherwise answers from
+// what it heard last. tell is true when there is a newer version you have not skipped. The first time it hears of
+// a version it also says so to the system's notifications (Mac and Linux), once.
 pub fn update_news() -> UpdateNews uses Env, Fs, Proc, Clock, Net("api.github.com") timeout 10 {
     var m = update_memory(try_read_file(update_file(), ""));
-    let today = today_utc();
+    let now = now_utc();
+    var today = now;
+    if now.len >= 13 { today = now[0..13]; }
     if m.day != today {
         let u = check_update();
         if u.error.len == 0 { m.latest = u.latest; }
