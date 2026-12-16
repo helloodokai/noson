@@ -139,3 +139,39 @@ pub fn is_programme(title: str, artist: str, source: str) -> bool uses Alloc
     if station.len == 0 { return false; }
     return title.trim() == station or artist.trim() == station or artist.trim().len == 0;
 }
+
+// Minutes since 1970 for a play's "2026-12-15 17:55"; -1 if it is not in that form.
+fn play_minute(at: str) -> i64 uses Alloc
+  example play_minute("1970-01-02 01:05") == 1505
+  example play_minute("1") == -1
+{
+    if at.len < 16 or not is_i64(at[11..13]) or not is_i64(at[14..16]) { return -1; }
+    return date_days(at[0..10]) * 1440 + parse_i64(at[11..13], 0) * 60 + parse_i64(at[14..16], 0);
+}
+
+fn heard_play(at: str, title: str, artist: str, source: str) -> Play {
+    return Play { at: at, title: title, artist: artist, album: "", source: source, rooms: "Den", };
+}
+
+// The log as it reads best, oldest first: a song the speakers reported again within a few minutes is shown
+// once, and a radio show's announcement once in an hour and a half. The log itself keeps everything.
+pub fn collapse_repeats(all: List[Play]) -> List[Play] uses Alloc
+  example collapse_repeats(list_of([heard_play("2026-12-15 17:55", "Fairytale", "Pogues", ""), heard_play("2026-12-15 17:56", "Fairytale", "Pogues", ""), heard_play("2026-12-15 17:56", "Great Things", "Echobelly", "")])).len == 2
+  example collapse_repeats(list_of([heard_play("2026-12-15 17:55", "Fairytale", "Pogues", ""), heard_play("2026-12-15 18:20", "Fairytale", "Pogues", "")])).len == 2
+  example collapse_repeats(list_of([heard_play("2026-12-15 17:12", "6 Musicology", "Huw 16:00 - 19:00", "6 Music"), heard_play("2026-12-15 17:13", "Seasons", "Future Islands", "6 Music"), heard_play("2026-12-15 17:19", "6 Musicology", "Huw 16:00 - 19:00", "6 Music")])).len == 2
+  example collapse_repeats(list_of([heard_play("2026-12-15 18:15", "Le Noel", "Piaf", "6 Music"), heard_play("2026-12-15 18:17", "6 Music", "", "6 Music"), heard_play("2026-12-15 18:17", "Le Noel", "Piaf", "6 Music")])).len == 2
+  example collapse_repeats(list_of([heard_play("1", "A", "", ""), heard_play("2", "A", "", "")])).len == 2
+{
+    var kept_at = map(str, i64);
+    var out = list(Play);
+    for p in all {
+        let key = f"{p.title}\n{p.artist}";
+        let m = play_minute(p.at);
+        var window = 12;
+        if is_programme(p.title, p.artist, p.source) { window = 90; }
+        if m >= 0 and kept_at.has(key) and m - kept_at.get(key) < window { continue; }
+        if m >= 0 { kept_at.set(key, m); }
+        out.push(p);
+    }
+    return out;
+}

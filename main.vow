@@ -615,11 +615,11 @@ pub fn heard(at: str, title: str, artist: str, album: str, source: str, rooms: s
 pub fn history(query: str, limit: i64) -> List[Play] uses Env, Fs(read)
   requires limit > 0
 {
-    return plays_newest(plays(), query, limit);
+    return plays_newest(collapse_repeats(plays()), query, limit);
 }
 
 // What you have listened to, from the heard log.
-pub fn listening_stats() -> Stats uses Env, Fs(read), Clock { return stats_of(plays(), today_utc()); }
+pub fn listening_stats() -> Stats uses Env, Fs(read), Clock { return stats_of(collapse_repeats(plays()), today_utc()); }
 
 // Takes one play out of the log.
 pub fn forget_play(at: str, title: str, rooms: str) -> bool uses Env, Fs {

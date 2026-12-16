@@ -42,11 +42,20 @@ function renderHeard() {
   }
   const out = [];
   let last = "";
+  // what is playing now, anywhere: its newest row gets moving bars in place of its time
+  const on = new Set((home ? home.groups : []).filter(playing).map(g => `${g.track.title}\n${g.track.artist}`));
   for (const x of heardList) {
     const d = day(x.at);
     if (d !== last) { out.push(el("h3", "day", d)); last = d; }
     const row = el("div", isProgramme(x) ? "song heard-row programme-row" : "song heard-row");
-    row.append(el("time", "", x.at.slice(11)));
+    const key = `${x.title}\n${x.artist}`;
+    if (on.delete(key)) {
+      row.classList.add("now-row");
+      const bars = el("time", "bars-now");
+      bars.title = "Playing now";
+      bars.append(el("i"), el("i"), el("i"));
+      row.append(bars);
+    } else row.append(el("time", "", x.at.slice(11)));
     const what = el("div", "what");
     what.append(el("b", "", x.title), el("span", "", [x.artist, x.album].filter(Boolean).join(" · ")));
     withThumb(what, x);
