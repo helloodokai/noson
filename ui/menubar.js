@@ -44,10 +44,19 @@ function row(g) {
   return box;
 }
 
+// One at a time: Vow answers the page's calls in turn, so asking again before the last answer came back
+// (a slow or sleeping speaker makes each take seconds) would pile calls up behind everything else.
+let asking = false;
+const known = new Map();   // group id -> its last answer
 async function refresh() {
-  if (!speaker) return;
+  if (!speaker || asking) return;
+  asking = true;
   const h = await vow.state(speaker).catch(() => null);
+  asking = false;
   if (!h || h.error) return;
+  for (const g of h.groups) {                    // a speaker that did not answer keeps what it last said
+    if (g.answered) known.set(g.id, g); else if (known.has(g.id)) Object.assign(g, { state: known.get(g.id).state, track: known.get(g.id).track });
+  }
   const busy = [...sliding].filter(([, t]) => Date.now() - t < 2500).map(([id]) => id);
   if (busy.length) return;                       // redraw once the person lets go of a slider
   $("groups").replaceChildren(...h.groups.map(row));

@@ -27,9 +27,11 @@ import "pictures";
 import "playlist";
 import "update";
 
-pub struct RoomView { id: str, name: str, host: str, volume: i64, muted: bool, }
+pub struct RoomView { id: str, name: str, host: str, volume: i64, muted: bool, answered: bool, }
+// answered is false when the group's speaker did not answer this time (asleep, or slow): its state and track are
+// then empty and mean nothing, so the page keeps what it last knew.
 pub struct GroupView {
-    id: str, host: str, state: str, track: Track, volume: i64, shuffle: bool, repeat: str, rooms: List[RoomView],
+    id: str, host: str, state: str, track: Track, volume: i64, shuffle: bool, repeat: str, rooms: List[RoomView], answered: bool,
 }
 pub struct Home { speaker: str, groups: List[GroupView], error: str, }
 pub struct FavoriteCard { index: i64, title: str, art: str, }
@@ -133,6 +135,7 @@ pub fn state(speaker: str) -> Home
             rooms.push(RoomView {
                 id: r.id, name: r.name, host: r.host,
                 volume: int_tag(rs[j].body, "CurrentVolume"), muted: tag_text(rs[j + 1].body, "CurrentMute") == "1",
+                answered: rs[j].ok and rs[j + 1].ok,
             });
             j += 2;
         }
@@ -140,6 +143,7 @@ pub fn state(speaker: str) -> Home
             id: g.coordinator, host: h, state: tag_text(rs[i + 2].body, "CurrentTransportState"),
             track: parse_track(rs[i].body, rs[i + 1].body, h), volume: int_tag(rs[i + 4].body, "CurrentVolume"),
             shuffle: mode_shuffle(mode), repeat: mode_repeat(mode), rooms: rooms,
+            answered: rs[i].ok and rs[i + 1].ok and rs[i + 2].ok and rs[i + 4].ok,
         });
         i = j;
     }
@@ -148,32 +152,32 @@ pub fn state(speaker: str) -> Home
 
 // --- playing (host is the group's coordinator) ---
 
-pub fn play(host: str) -> bool requires private_ip(host) uses Net {
+pub fn play(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
     return send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
 }
 
-pub fn pause(host: str) -> bool requires private_ip(host) uses Net {
+pub fn pause(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
     return send(host, Service.Transport, "Pause", zero());
 }
 
-pub fn next(host: str) -> bool requires private_ip(host) uses Net {
+pub fn next(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
     return send(host, Service.Transport, "Next", zero());
 }
 
-pub fn previous(host: str) -> bool requires private_ip(host) uses Net {
+pub fn previous(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
     return send(host, Service.Transport, "Previous", zero());
 }
 
 pub fn seek(host: str, seconds: i64) -> bool
   requires private_ip(host) and seconds >= 0
-  uses Net
+  uses Net timeout 5
 {
     return send(host, Service.Transport, "Seek", f"{zero()}<Unit>REL_TIME</Unit>{arg("Target", seconds_hms(seconds))}");
 }
 
 pub fn set_play_mode(host: str, shuffle: bool, repeat: str) -> bool
   requires private_ip(host) and (repeat == "none" or repeat == "all" or repeat == "one")
-  uses Net
+  uses Net timeout 5
 {
     return send(host, Service.Transport, "SetPlayMode", f"{zero()}{arg("NewPlayMode", play_mode(shuffle, repeat))}");
 }
@@ -183,7 +187,7 @@ pub fn set_play_mode(host: str, shuffle: bool, repeat: str) -> bool
 // The whole group, keeping each room's level relative to the others.
 pub fn set_group_volume(host: str, volume: i64) -> bool
   requires private_ip(host) and volume >= 0 and volume <= 100
-  uses Net
+  uses Net timeout 5
 {
     send(host, Service.GroupRendering, "SnapshotGroupVolume", zero());
     return send(host, Service.GroupRendering, "SetGroupVolume", f"{zero()}<DesiredVolume>{volume}</DesiredVolume>");
@@ -192,7 +196,7 @@ pub fn set_group_volume(host: str, volume: i64) -> bool
 // Sets every speaker in hosts (addresses joined by commas) to the same volume, all at once.
 pub fn set_even(hosts: str, volume: i64) -> bool
   requires volume >= 0 and volume <= 100
-  uses Net
+  uses Net timeout 5
 {
     var reqs = list(HttpRequest);
     for h in hosts.split(",") {
@@ -205,12 +209,12 @@ pub fn set_even(hosts: str, volume: i64) -> bool
 
 pub fn set_volume(host: str, volume: i64) -> bool
   requires private_ip(host) and volume >= 0 and volume <= 100
-  uses Net
+  uses Net timeout 5
 {
     return send(host, Service.Rendering, "SetVolume", f"{zero()}<Channel>Master</Channel><DesiredVolume>{volume}</DesiredVolume>");
 }
 
-pub fn set_mute(host: str, muted: bool) -> bool requires private_ip(host) uses Net {
+pub fn set_mute(host: str, muted: bool) -> bool requires private_ip(host) uses Net timeout 5 {
     let m = if muted { "1" } else { "0" };
     return send(host, Service.Rendering, "SetMute", f"{zero()}<Channel>Master</Channel><DesiredMute>{m}</DesiredMute>");
 }
@@ -242,19 +246,19 @@ pub fn eq(host: str) -> Eq requires private_ip(host) uses Net timeout 3 {
 
 pub fn set_bass(host: str, level: i64) -> bool
   requires private_ip(host) and level >= -10 and level <= 10
-  uses Net
+  uses Net timeout 5
 {
     return send(host, Service.Rendering, "SetBass", f"{zero()}<DesiredBass>{level}</DesiredBass>");
 }
 
 pub fn set_treble(host: str, level: i64) -> bool
   requires private_ip(host) and level >= -10 and level <= 10
-  uses Net
+  uses Net timeout 5
 {
     return send(host, Service.Rendering, "SetTreble", f"{zero()}<DesiredTreble>{level}</DesiredTreble>");
 }
 
-pub fn set_loudness(host: str, on: bool) -> bool requires private_ip(host) uses Net {
+pub fn set_loudness(host: str, on: bool) -> bool requires private_ip(host) uses Net timeout 5 {
     var v = "0";
     if on { v = "1"; }
     return send(host, Service.Rendering, "SetLoudness", f"{zero()}<Channel>Master</Channel><DesiredLoudness>{v}</DesiredLoudness>");
@@ -265,13 +269,13 @@ pub fn set_loudness(host: str, on: bool) -> bool requires private_ip(host) uses 
 // The room joins the group led by coordinator and plays what it plays.
 pub fn join(host: str, coordinator: str) -> bool
   requires private_ip(host) and starts_with(coordinator, "RINCON_")
-  uses Net
+  uses Net timeout 5
 {
     return send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f"x-rincon:{coordinator}")}<CurrentURIMetaData></CurrentURIMetaData>");
 }
 
 // The room leaves its group and stands alone.
-pub fn leave(host: str) -> bool requires private_ip(host) uses Net {
+pub fn leave(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
     return send(host, Service.Transport, "BecomeCoordinatorOfStandaloneGroup", zero());
 }
 
@@ -436,7 +440,7 @@ pub fn spotify_playlists() -> SpotifyLists uses Secret, Net("accounts.spotify.co
 // Plays one of them on the group led by coordinator, through the household's Spotify account on Sonos.
 pub fn play_spotify_list(host: str, coordinator: str, id: str, name: str) -> bool
   requires private_ip(host) and starts_with(coordinator, "RINCON_") and id.len > 0
-  uses Net
+  uses Net timeout 5
 {
     return play_uri(host, coordinator, spotify_list_uri(id), spotify_list_meta(id, name));
 }
@@ -537,7 +541,7 @@ fn browse_favorites(host: str) -> List[Favorite] uses Net timeout 3 {
 }
 
 // The household's Sonos favourites, in the order the Sonos app shows them.
-pub fn favorites(host: str) -> List[FavoriteCard] requires private_ip(host) uses Net {
+pub fn favorites(host: str) -> List[FavoriteCard] requires private_ip(host) uses Net timeout 5 {
     var out = list(FavoriteCard);
     var i = 0;
     for f in browse_favorites(host) {
@@ -550,7 +554,7 @@ pub fn favorites(host: str) -> List[FavoriteCard] requires private_ip(host) uses
 // Plays favourite number index on the group led by coordinator (whose address is host).
 pub fn play_favorite(host: str, coordinator: str, index: i64) -> bool
   requires private_ip(host) and starts_with(coordinator, "RINCON_") and index >= 0
-  uses Net
+  uses Net timeout 5
 {
     let all = browse_favorites(host);
     if index >= all.len { return false; }
@@ -592,7 +596,7 @@ fn soap_answer(host: str, s: Service, action: str, args: str) -> str uses Net ti
 }
 
 // The queue of the group led by host (up to 500 tracks, read 100 at a time), and the track playing in it.
-pub fn up_next(host: str) -> UpNext requires private_ip(host) uses Net {
+pub fn up_next(host: str) -> UpNext requires private_ip(host) uses Net timeout 5 {
     var items = list(QueueItem);
     var ok = true;
     while items.len < 500 {
@@ -613,7 +617,7 @@ pub fn up_next(host: str) -> UpNext requires private_ip(host) uses Net {
 // queue first if the group was playing something else.
 pub fn play_from_queue(host: str, coordinator: str, index: i64) -> bool
   requires private_ip(host) and starts_with(coordinator, "RINCON_") and index >= 0
-  uses Net
+  uses Net timeout 5
 {
     if not starts_with(xml_unescape(tag_text(soap_answer(host, Service.Transport, "GetMediaInfo", zero()), "CurrentURI")), "x-rincon-queue:") {
         if not send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f"x-rincon-queue:{coordinator}#0")}<CurrentURIMetaData></CurrentURIMetaData>") { return false; }
@@ -623,17 +627,17 @@ pub fn play_from_queue(host: str, coordinator: str, index: i64) -> bool
 }
 
 // Takes track index out of the queue.
-pub fn remove_from_queue(host: str, index: i64) -> bool requires private_ip(host) and index >= 0 uses Net {
+pub fn remove_from_queue(host: str, index: i64) -> bool requires private_ip(host) and index >= 0 uses Net timeout 5 {
     return send(host, Service.Transport, "RemoveTrackFromQueue", f"{zero()}<ObjectID>Q:0/{index + 1}</ObjectID><UpdateID>0</UpdateID>");
 }
 
 // Moves track from so it sits before the track now at before (the queue's length puts it last).
-pub fn move_in_queue(host: str, from: i64, before: i64) -> bool requires private_ip(host) and from >= 0 and before >= 0 uses Net {
+pub fn move_in_queue(host: str, from: i64, before: i64) -> bool requires private_ip(host) and from >= 0 and before >= 0 uses Net timeout 5 {
     return send(host, Service.Transport, "ReorderTracksInQueue", f"{zero()}<StartingIndex>{from + 1}</StartingIndex><NumberOfTracks>1</NumberOfTracks><InsertBefore>{before + 1}</InsertBefore><UpdateID>0</UpdateID>");
 }
 
 // Empties the queue.
-pub fn clear_queue(host: str) -> bool requires private_ip(host) uses Net {
+pub fn clear_queue(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
     return send(host, Service.Transport, "RemoveAllTracksFromQueue", zero());
 }
 

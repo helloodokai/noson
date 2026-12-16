@@ -729,9 +729,15 @@ async function refresh() {
     }
     const shown = current() ? current().rooms.map(r => r.id) : [];
     // a room the person just set keeps their value until the speakers have caught up
-    for (const g of h.groups) for (const r of g.rooms) {
-      const old = home && groupOf(r.id) && groupOf(r.id).rooms.find(x => x.id === r.id);
-      if (old && held(`room:${r.id}`)) r.volume = old.volume;
+    // a speaker that did not answer this time (asleep, or slow) keeps what we last knew rather than going blank
+    for (const g of h.groups) {
+      const was = home && home.groups.find(x => x.id === g.id);
+      if (!g.answered && was) Object.assign(g, { state: was.state, track: was.track, volume: was.volume, shuffle: was.shuffle, repeat: was.repeat });
+      for (const r of g.rooms) {
+        const old = home && groupOf(r.id) && groupOf(r.id).rooms.find(x => x.id === r.id);
+        if (old && (!r.answered || held(`room:${r.id}`))) r.volume = old.volume;
+        if (old && !r.answered) r.muted = old.muted;
+      }
     }
     home = h;
     keepGroupsEven(h);

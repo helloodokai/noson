@@ -1,7 +1,7 @@
 // Noson's own version, and whether a release on GitHub is newer. Pure.
 
 // The version of this build; the release workflow checks that the tag matches it.
-pub fn version() -> str uses Alloc { return "1.10.0"; }
+pub fn version() -> str uses Alloc { return "1.10.1"; }
 
 // GitHub's record of the latest release.
 pub fn releases_url() -> str uses Alloc { return "https://api.github.com/repos/helloodokai/noson/releases/latest"; }
@@ -34,7 +34,7 @@ fn numbers(version: str) -> List[str] uses Alloc
 // Whether `latest` is a later version than `current`.
 pub fn is_newer(current: str, latest: str) -> bool uses Alloc
   example is_newer("1.0.0", "v1.0.1")
-  example is_newer("1.9.0", "1.10.0")
+  example is_newer("1.9.0", "1.10.1")
   example is_newer("1.0.0", "2.0")
   example not is_newer("1.0.0", "v1.0.0")
   example not is_newer("1.2.0", "1.1.9")
