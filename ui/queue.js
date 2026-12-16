@@ -79,16 +79,6 @@ function renderUpNext() {
 const below = (e, row) => { const r = row.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
 const clearDropMarks = () => document.querySelectorAll(".drop-before, .drop-after").forEach(r => r.classList.remove("drop-before", "drop-after"));
 
-function svgIcon(href) {
-  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  s.setAttribute("class", "icon");
-  s.setAttribute("aria-hidden", "true");
-  const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  u.setAttribute("href", href);
-  s.append(u);
-  return s;
-}
-
 $("queue-open").onclick = openUpNext;
 $("upnext-close").onclick = () => { $("upnext").hidden = true; };
 // Clear asks once more in its own words (the window has no dialog boxes), and forgets the ask after a few seconds

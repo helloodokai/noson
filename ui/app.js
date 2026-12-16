@@ -350,6 +350,36 @@ function groupHead(g) {
   return head;
 }
 
+// An icon from the page's set, as an element
+function svgIcon(href) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("class", "icon");
+  s.setAttribute("aria-hidden", "true");
+  const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  u.setAttribute("href", href);
+  s.append(u);
+  return s;
+}
+
+// Evens out a group's speakers: every room to their average, so the group sounds as loud as before but alike in
+// every room. Only offered when the rooms differ by more than a couple of steps.
+function evenOut(g) {
+  const levels = g.rooms.map(r => r.volume);
+  if (g.rooms.length < 2 || Math.max(...levels) - Math.min(...levels) <= 2) return null;
+  const to = Math.round(levels.reduce((a, b) => a + b, 0) / levels.length);
+  const b = el("button", "even");
+  b.setAttribute("aria-label", `Set every speaker in this group to ${to}`);
+  b.dataset.tip = `Even out: every speaker to ${to}`;
+  b.append(svgIcon("#i-even"), el("span", "", "Even out"));
+  b.onclick = e => {
+    e.stopPropagation();
+    for (const r of g.rooms) { r.volume = to; hold(`room:${r.id}`); act(vow.set_volume(r.host, to)); }
+    roomsDrawn = "";
+    render();
+  };
+  return b;
+}
+
 function renderHouse() {
   const was = new Map();   // where each group and room was drawn
   for (const n of $("groups").querySelectorAll("[data-group], [data-room]"))
@@ -357,7 +387,11 @@ function renderHouse() {
   $("groups").replaceChildren(...[...home.groups].sort(byName).map(g => {
     const box = el("div", "group" + (g.id === focus ? " focus" : "") + (playing(g) ? " playing" : ""));
     box.dataset.group = g.id;
-    box.append(groupHead(g));
+    const top = el("div", "gtop");
+    top.append(groupHead(g));
+    const even = evenOut(g);
+    if (even) top.append(even);
+    box.append(top);
     const tiles = el("div", "tiles");
     g.rooms.forEach(r => tiles.append(roomTile(r, g)));
     box.append(tiles);
@@ -426,7 +460,8 @@ function renderRooms() {
     head.append(el("span", "rplaying", g.track.title ? `${g.track.title}${g.track.artist ? " · " + g.track.artist : ""}` : "Nothing playing"));
     head.append(el("span", "rshow", g.id === focus ? "Showing" : "Show"));
     head.onclick = () => { focus = g.id; $("rooms").hidden = true; render(); };
-    box.append(head, ...g.rooms.map(r => roomRow(r, g)));
+    const even = evenOut(g);
+    box.append(head, ...(even ? [even] : []), ...g.rooms.map(r => roomRow(r, g)));
     return box;
   }));
 }

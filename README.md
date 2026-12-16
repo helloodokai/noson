@@ -16,6 +16,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Menu bar player**: play, skip and volume without opening the window.
 - **Favourites**: your Sonos favourites, one click to play.
 - **Up next**: the queue of the room on screen. Click a track to play it, drag one to move it, remove one, or clear it all.
+- **Even out**: a group whose speakers differ gets Even out, which sets every speaker to their average.
 - **Open in Spotify or Apple Music**: every song in Heard, Saved, playlists and the mood map has a small icon that opens it in the Spotify or Music app (Apple Music at the song itself), or on the web when the app isn't installed. Pick Spotify, Apple Music or both in Settings.
 - **Play these**: a playlist or the mood map's picks play on the room on screen, through the Spotify account your Sonos already has. Noson finds each song with a free Spotify developer key of your own (Settings), kept in the system keychain.
 - **Your listening**: plays over the last two weeks and through the day, and your top artists, songs, rooms and sources, from what Noson has heard.

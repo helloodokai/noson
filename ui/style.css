@@ -756,3 +756,12 @@ select:disabled { opacity: .35; }
 .queue-row .drop svg.icon { width: 13px; height: 13px; }
 .queue-row .drop:hover { background: rgba(var(--on), .1); }
 #upnext-room { opacity: .6; }
+
+/* a group's top line: what it plays, and Even out when its speakers differ */
+.gtop { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gtop .ghead { flex: 1; }
+.even { position: relative; flex: none; display: flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border-radius: 999px;
+        font-size: 11px; color: rgba(var(--on), .6); transition: color .2s, background .2s; }
+.even svg.icon { width: 13px; height: 13px; }
+.even:hover { color: rgb(var(--on)); background: rgba(var(--on), .1); }
+.rooms .even { justify-self: start; margin: 2px 0 4px 2px; }
