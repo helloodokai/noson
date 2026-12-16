@@ -92,13 +92,13 @@ function drawFlock(now) {
   const accent = css.getPropertyValue("--accent").trim() || "#fff";
   const on = `rgb(${css.getPropertyValue("--on").trim() || "255, 255, 255"})`;
   const breath = 1 + Math.sin(t * 0.2 * FLOCK_TURN) * 0.012;
-  // the words and controls stay clear: a dot fades out as it passes behind them
-  const info = document.querySelector(".now .info").getBoundingClientRect();
+  // the words, controls and the row of icons stay clear: a dot fades out as it passes behind them
+  const keepClear = [".now .info", ".top"].map(q => document.querySelector(q)).filter(Boolean).map(e => e.getBoundingClientRect());
   const soft = 28 * dpr;
-  const clear = (x, y) => {
-    const dx = Math.max(info.left * dpr - x, 0, x - info.right * dpr), dy = Math.max(info.top * dpr - y, 0, y - info.bottom * dpr);
-    return Math.min(1, Math.hypot(dx, dy) / soft);
-  };
+  const clear = (x, y) => Math.min(1, ...keepClear.map(r => {
+    const dx = Math.max(r.left * dpr - x, 0, x - r.right * dpr), dy = Math.max(r.top * dpr - y, 0, y - r.bottom * dpr);
+    return Math.hypot(dx, dy) / soft;
+  }));
 
   for (const [colour, accentDots] of [[on, false], [accent, true]]) {
     c.fillStyle = colour;

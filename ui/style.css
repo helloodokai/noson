@@ -693,8 +693,11 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--acc
 .made .arc { stroke: var(--accent); transition: stroke 1.4s var(--ease); }
 /* The Mac window's title bar strip takes its own clicks (it moves the window), so nothing to press sits in it:
    the runtime tells the page its height as --vow-titlebar (0 where there is none). */
-.top, .close { top: max(12px, calc(var(--vow-titlebar, 0px) + 2px)); }
-@media (max-width: 560px) { .top { top: max(8px, calc(var(--vow-titlebar, 0px) + 2px)); } }
+:root { --nav-top: max(12px, calc(var(--vow-titlebar, 0px) + 2px)); }
+.top, .close { top: var(--nav-top); }
+@media (max-width: 560px) { :root { --nav-top: max(8px, calc(var(--vow-titlebar, 0px) + 2px)); } }
+/* stacked (narrow or short windows): the page starts below the row of icons, never under it */
+@media (max-width: 900px), (max-height: 600px) { .stage { padding-top: calc(var(--nav-top) + 32px + 14px + var(--safe-top)); } }
 
 /* Heard: the song playing now shows three moving bars in the accent where its time would be */
 .bars-now { display: flex; align-items: flex-end; gap: 2px; height: 11px; opacity: 1 !important; }
