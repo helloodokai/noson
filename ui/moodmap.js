@@ -31,6 +31,7 @@ function nudge(t) {
 }
 
 const placed = () => mm.songs.filter(s => s.card);
+const unplaced = () => mm.songs.filter(s => !s.card && !isProgramme(s));   // radio shows are never placed
 const dist = (s, p) => Math.hypot(s.card.scores.brightness - p.b, s.card.scores.energy - p.e);
 const nearest = () => placed().sort((x, y) => dist(x, mm.spot) - dist(y, mm.spot)).slice(0, 6);
 const asTrack = s => ({ title: s.title, artist: s.artist, album: s.album, source: s.source, art: "" });
@@ -215,7 +216,7 @@ function renderSpot() {
 
 function renderMoodMap() {
   if ($("moodmap").hidden) return;
-  const all = mm.songs.length, on = placed().length, left = all - on;
+  const on = placed().length, left = unplaced().length, all = on + left;
   $("mm-count").textContent = all ? `${on} of ${all} songs placed` : "";
   const more = $("mm-more");
   more.hidden = !mm.mapping && left === 0;
@@ -237,7 +238,7 @@ function renderMoodMap() {
 
 async function placeMore() {
   if (mm.mapping) { mm.mapping = false; renderMoodMap(); return; }
-  const todo = mm.songs.filter(s => !s.card);
+  const todo = unplaced();
   Object.assign(mm, { mapping: true, mapped: 0, toMap: todo.length, error: "" });
   renderMoodMap();
   const wanted = () => mm.mapping && !$("moodmap").hidden;
@@ -318,18 +319,21 @@ async function placeInBackground() {
       if (mm.mapping) { await wait(5000); continue; }
       const list = await vow.mood_songs().catch(() => []);
       const todo = list.filter(s => !s.card && !isProgramme(s));
-      if (!todo.length) { mapBg.said = mapBg.placed ? `Every song is on the map (${mapBg.placed} placed in the background).` : "Every song is on the map."; showMapBackground(); await wait(10 * 60000); continue; }
+      if (!todo.length) { mapBg.said = mapBg.placed ? `Every song is on the map (${mapBg.placed} placed in the background).` : "Every song is on the map."; showMapBackground(); await wait(60000); continue; }
       const s = todo[0];
+      mapBg.said = `Placing “${s.title}” (${todo.length} to go).`;
+      showMapBackground();
       const r = await askCard(asTrack(s), wanted);
       if (r.error) { mapBg.said = WHY[r.error] || `Resting: ${r.error}`; showMapBackground(); await wait(10 * 60000); continue; }
-      if (r.card) {
+      if (!r.card) { mapBg.said = `Couldn’t place “${s.title}”; trying again later.`; showMapBackground(); await wait(10 * 60000); continue; }
+      {
         mapBg.placed += 1;
-        mapBg.said = `${todo.length - 1} songs left to place.`;
+        mapBg.said = todo.length > 1 ? `${todo.length - 1} songs left to place.` : "Every song is on the map.";
         showMapBackground();
         const shown = mm.songs.find(x => x.title === s.title && x.artist === s.artist);
         if (shown && !$("moodmap").hidden) { try { shown.card = JSON.parse(r.card); shown.fresh = true; } catch (_) {} renderMoodMap(); }
       }
-      await wait(20000);
+      await wait(5000);
     }
   } finally {
     mapBg.running = false;
