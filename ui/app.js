@@ -885,7 +885,7 @@ vow.songs().then(l => { savedSongs = l; render(); }).catch(() => {});
 
 document.addEventListener("keydown", e => {
   if (!home || e.metaKey || e.ctrlKey) return;
-  if (e.key === "Escape") { if (!$("notes").hidden) closeNotes(); for (const id of overlays) $(id).hidden = true; }
+  if (e.key === "Escape") { if (!$("notes").hidden) closeNotes(); for (const id of overlays) $(id).hidden = true; closeAsk(); }
   const a = document.activeElement;
   if (a && (a.type === "range" || ["INPUT", "SELECT", "TEXTAREA"].includes(a.tagName))) return;
   if (e.key === " ") { e.preventDefault(); toggle(); }
@@ -900,6 +900,7 @@ document.addEventListener("keydown", e => {
   if ((e.key === "n" || e.key === "N") && !$("notes-open").hidden) $("notes-open").click();
   if ((e.key === "p" || e.key === "P") && !$("playlist-open").hidden) $("playlist-open").click();
   if (e.key === "u" || e.key === "U") $("queue-open").click();
+  if (e.key === "a" || e.key === "A" || e.key === "/") { e.preventDefault(); openAsk(); }
 });
 
 setInterval(refresh, 2500);

@@ -19,6 +19,7 @@ import "stats";
 import "taste";
 import "habits";
 import "dj";
+import "ask";
 import "spotify";
 import "moodmap";
 import "musicbrainz";
@@ -754,6 +755,63 @@ pub fn week_note_start(again: bool) -> NotesStart uses Env, Fs, Secret, Model, C
     let chat = chat_think(chat_model(chat_new(week_system()), model_spec(s)), false);
     return NotesStart { stream: chat_stream(chat_add(chat, "user", week_prompt(w))), cached: "", error: "", by: written_by(s, false), };
 }
+
+// --- ask your house: a request in your own words, done with Noson's own actions ---
+
+fn weekday_name(day: str) -> str uses Alloc
+  example weekday_name("2026-12-13") == "Sunday"
+{
+    let names = list_of(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]);
+    return names[date_weekday(day)];
+}
+
+// What was played over the last two weeks and the songs saved lately, newest first, as lines for the model.
+fn listened_lately(at: str) -> str uses Env, Fs(read) {
+    let all = collapse_repeats(plays());
+    let since = date_add_days(at[0..10], -14);
+    var out = "";
+    var i = all.len - 1;
+    var n = 0;
+    while i >= 0 and n < 150 {
+        let p = all[i];
+        if p.at.len >= 16 and p.at[0..10] >= since and not is_programme(p.title, p.artist, p.source) {
+            out = f"{out}{weekday_name(p.at[0..10])} {p.at}: {p.title} by {p.artist} in {p.rooms}\n";
+            n += 1;
+        }
+        i -= 1;
+    }
+    let saved = songs();
+    var k = saved.len - 1;
+    var m = 0;
+    while k >= 0 and m < 60 {
+        out = f"{out}Saved {saved[k].saved}: {saved[k].title} by {saved[k].artist}\n";
+        k -= 1;
+        m += 1;
+    }
+    return out;
+}
+
+// Starts the model on a plan for the request (read it with stream_poll, then read_plan). house is the rooms as the
+// page sees them, one line each; favourites their names, one a line; rooms every room's name joined by " + ";
+// at the page's local time.
+pub fn ask_start(request: str, house: str, favourites: str, rooms: str, at: str) -> NotesStart uses Env, Fs(read), Secret, Model
+  requires request.trim().len > 0 and at.len >= 16
+{
+    let s = ai_settings();
+    if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
+    if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
+    var habits = "";
+    for h in room_habits(rooms, at) {
+        if h.plays >= 3 { habits = f"{habits}{habit_text(h)}\n"; }
+    }
+    let now = f"{at} ({weekday_name(at[0..10])})";
+    let prompt = ask_prompt(request, house, favourites, taste(), habits, listened_lately(at), now);
+    let chat = chat_think(chat_model(chat_new(ask_system()), model_spec(s)), false);
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", prompt)), cached: "", error: "", by: written_by(s, false), };
+}
+
+// The steps in the model's answer that Noson knows how to do.
+pub fn read_plan(answer: str) -> Plan uses Alloc { return ask_plan(answer); }
 
 // --- the DJ: a line between songs on how the next follows the last ---
 

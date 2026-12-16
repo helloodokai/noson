@@ -1,0 +1,105 @@
+import "playlist";
+import "taste";
+
+// Ask your house: a request in your own words becomes a short plan of things Noson already does. The model only
+// writes the plan; Noson reads it here, keeps the steps it knows and drops the rest, and the page carries them out.
+// Pure.
+
+// What a step can do: room is a room's name as Noson shows it; rooms are for group.
+pub fn ask_acts() -> List[str] uses Alloc
+  example ask_acts().len == 11
+{
+    return list_of(["volume", "mute", "unmute", "play", "pause", "next", "previous", "group", "ungroup", "favourite", "songs"]);
+}
+
+pub struct Step {
+    act: str,                    // one of ask_acts()
+    room: str,
+    rooms: List[str],            // group: the rooms to play together, the first leading
+    level: i64,                  // volume: 0 to 100
+    name: str,                   // favourite: its name as listed
+    songs: List[PlaylistSong],   // songs: what to play, in order
+}
+
+pub struct Plan { say: str, steps: List[Step], }
+
+pub fn ask_system() -> str {
+    return "You control a home's Sonos speakers for its owner, through Noson. Answer with one JSON object and nothing else, no markdown: {\"say\": \"one short sentence telling them what you are doing\", \"steps\": [...]}. Each step is one of: {\"do\": \"volume\", \"room\": R, \"level\": 0-100}, {\"do\": \"mute\", \"room\": R}, {\"do\": \"unmute\", \"room\": R}, {\"do\": \"play\", \"room\": R}, {\"do\": \"pause\", \"room\": R}, {\"do\": \"next\", \"room\": R}, {\"do\": \"previous\", \"room\": R}, {\"do\": \"group\", \"rooms\": [R, ...]} (the first room leads; the others join it), {\"do\": \"ungroup\", \"room\": R}, {\"do\": \"favourite\", \"room\": R, \"name\": a favourite's exact name}, {\"do\": \"songs\", \"room\": R, \"songs\": [{\"title\": T, \"artist\": A}, ...]} (up to 20 real songs, in the order to play). R is a room's exact name. A step on a room acts on its whole group. Use only these steps and only the rooms and favourites listed. \"Turn it down\" means about 8 lower, \"up\" about 8 higher; never go above 70 unless asked. For music to fit a mood, prefer songs the owner saved or played that fit, then songs like them that you are sure exist. If you cannot do what is asked, say so in say and give no steps.";
+}
+
+// The request with everything the model needs to act on it.
+pub fn ask_prompt(request: str, house: str, favourites: str, taste: str, habits: str, listened: str, now: str) -> str uses Alloc
+  example ask_prompt("quieter", "Den: volume 30", "", "", "", "", "2026-12-16 19:00 (Wednesday)").starts_with("It is 2026-12-16 19:00 (Wednesday).\n\nThe rooms:\nDen: volume 30\n")
+  example ask_prompt("quieter", "Den", "", "", "", "", "x").ends_with("What I ask: quieter")
+{
+    var s = f"It is {now}.\n\nThe rooms:\n{house.trim()}\n";
+    if favourites.trim().len > 0 { s = f"{s}\nSonos favourites:\n{favourites.trim()}\n"; }
+    if habits.trim().len > 0 { s = f"{s}\nHow each room usually plays at this time of day:\n{habits.trim()}\n"; }
+    if listened.trim().len > 0 { s = f"{s}\nWhat I played and saved lately:\n{listened.trim()}\n"; }
+    return f"{with_taste(s.trim(), taste)}\n\nWhat I ask: {request.trim()}";
+}
+
+// The JSON object in a reply, without anything around it.
+fn json_part(answer: str) -> str uses Alloc
+  example json_part("Sure: {\"a\": 1} done") == "{\"a\": 1}"
+  example json_part("no") == ""
+{
+    let start = answer.find("{");
+    if start < 0 { return ""; }
+    var end = answer.len - 1;
+    while end > start and answer[end] != 125u8 { end -= 1; }
+    if end <= start { return ""; }
+    return answer[start..end + 1];
+}
+
+fn known_act(act: str) -> bool uses Alloc
+  example known_act("volume") == true
+  example known_act("shutdown") == false
+  example known_act("") == false
+{
+    for a in ask_acts() {
+        if a == act { return true; }
+    }
+    return false;
+}
+
+// The plan in the model's reply: only steps Noson knows, each with what it needs; volumes kept within 0 to 100.
+pub fn ask_plan(answer: str) -> Plan uses Alloc
+  example ask_plan("{\"say\": \"Done\", \"steps\": [{\"do\": \"volume\", \"room\": \"Den\", \"level\": 140}]}").steps[0].level == 100
+  example ask_plan("{\"say\": \"Done\", \"steps\": [{\"do\": \"format_disk\", \"room\": \"Den\"}]}").steps.len == 0
+  example ask_plan("{\"say\": \"Ok\", \"steps\": [{\"do\": \"volume\", \"room\": \"\"}]}").steps.len == 0
+  example ask_plan("{\"say\": \"Ok\", \"steps\": [{\"do\": \"group\", \"rooms\": [\"Den\", \"Office\"]}]}").steps[0].rooms.len == 2
+  example ask_plan("{\"say\": \"Ok\", \"steps\": [{\"do\": \"group\", \"rooms\": [\"Den\"]}]}").steps.len == 0
+  example ask_plan("{\"say\": \"Ok\", \"steps\": [{\"do\": \"songs\", \"room\": \"Den\", \"songs\": [{\"title\": \"Go\", \"artist\": \"PSB\"}]}]}").steps[0].songs[0].artist == "PSB"
+  example ask_plan("{\"say\": \"Ok\", \"steps\": [{\"do\": \"favourite\", \"room\": \"Den\"}]}").steps.len == 0
+  example ask_plan("I can't").say == "I can't"
+{
+    let j = json_part(answer);
+    if j.len == 0 { return Plan { say: answer.trim(), steps: list(Step), }; }
+    var steps = list(Step);
+    for i in 0..json_len(j, "steps") {
+        let at = f"steps.{i}";
+        let act = json_str(j, f"{at}.do", "").trim().to_lower();
+        let room = json_str(j, f"{at}.room", "").trim();
+        var rooms = list(str);
+        for k in 0..json_len(j, f"{at}.rooms") {
+            let r = json_str(j, f"{at}.rooms.{k}", "").trim();
+            if r.len > 0 { rooms.push(r); }
+        }
+        var songs = list(PlaylistSong);
+        for k in 0..json_len(j, f"{at}.songs") {
+            let t = json_str(j, f"{at}.songs.{k}.title", "").trim();
+            if t.len > 0 and songs.len < 20 { songs.push(PlaylistSong { title: t, artist: json_str(j, f"{at}.songs.{k}.artist", "").trim(), }); }
+        }
+        var level = json_i64(j, f"{at}.level", -1);
+        if level > 100 { level = 100; }
+        let name = json_str(j, f"{at}.name", "").trim();
+        var ok = known_act(act);
+        if act == "group" { ok = ok and rooms.len >= 2; } else { ok = ok and room.len > 0; }
+        if act == "volume" { ok = ok and level >= 0; }
+        if act == "favourite" { ok = ok and name.len > 0; }
+        if act == "songs" { ok = ok and songs.len > 0; }
+        if ok { steps.push(Step { act: act, room: room, rooms: rooms, level: level, name: name, songs: songs, }); }
+    }
+    return Plan { say: json_str(j, "say", "").trim(), steps: steps, };
+}
