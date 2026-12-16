@@ -4,6 +4,7 @@ pub struct Room { id: str, name: str, host: str, }
 pub struct Group { coordinator: str, rooms: List[Room], }
 pub struct Track { title: str, artist: str, album: str, art: str, source: str, service: str, position: i64, duration: i64, }
 pub struct Favorite { title: str, art: str, uri: str, meta: str, }
+pub struct QueueItem { title: str, artist: str, album: str, art: str, }
 
 // The speaker services this app talks to.
 pub union Service { Transport, Rendering, GroupRendering, Topology, Content, }
@@ -408,6 +409,27 @@ pub fn parse_favorites(response: str, host: str) -> List[Favorite]
             art: absolute_art(xml_unescape(tag_text(item, "upnp:albumArtURI")), host),
             uri: uri,
             meta: xml_unescape(tag_text(item, "r:resMD")),
+        });
+    }
+    return out;
+}
+
+// --- the queue (Up Next) ---
+
+// The tracks in a Browse answer for the queue (Q:0), in order.
+pub fn parse_queue(response: str, host: str) -> List[QueueItem]
+  example parse_queue("<Result>&lt;item id=&quot;Q:0/1&quot;&gt;&lt;dc:title&gt;Go!&lt;/dc:title&gt;&lt;dc:creator&gt;PSB&lt;/dc:creator&gt;&lt;upnp:album&gt;Nightlife&lt;/upnp:album&gt;&lt;upnp:albumArtURI&gt;/getaa?u=1&lt;/upnp:albumArtURI&gt;&lt;/item&gt;&lt;item id=&quot;Q:0/2&quot;&gt;&lt;dc:title&gt;Siva&lt;/dc:title&gt;&lt;/item&gt;</Result>", "10.0.0.2")[0].art == "http://10.0.0.2:1400/getaa?u=1"
+  example parse_queue("<Result>&lt;item id=&quot;Q:0/1&quot;&gt;&lt;dc:title&gt;Go!&lt;/dc:title&gt;&lt;/item&gt;&lt;item id=&quot;Q:0/2&quot;&gt;&lt;dc:title&gt;Siva&lt;/dc:title&gt;&lt;/item&gt;</Result>", "h")[1].title == "Siva"
+  example parse_queue("", "h").len == 0
+{
+    let didl = xml_unescape(tag_text(response, "Result"));
+    var out = list(QueueItem);
+    for item in elements(didl, "item") {
+        out.push(QueueItem {
+            title: xml_unescape(tag_text(item, "dc:title")),
+            artist: xml_unescape(tag_text(item, "dc:creator")),
+            album: xml_unescape(tag_text(item, "upnp:album")),
+            art: absolute_art(xml_unescape(tag_text(item, "upnp:albumArtURI")), host),
         });
     }
     return out;

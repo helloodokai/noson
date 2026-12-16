@@ -29,6 +29,8 @@ pub struct GroupView {
 }
 pub struct Home { speaker: str, groups: List[GroupView], error: str, }
 pub struct FavoriteCard { index: i64, title: str, art: str, }
+// A room's queue, and which of its tracks is playing (-1 when the room is playing something else, like the radio).
+pub struct UpNext { items: List[QueueItem], current: i64, ok: bool, }
 
 // Every Sonos action here works on instance 0.
 fn zero() -> str { return "<InstanceID>0</InstanceID>"; }
@@ -372,6 +374,61 @@ pub fn play_favorite(host: str, coordinator: str, index: i64) -> bool
         if not send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f.uri)}{arg("CurrentURIMetaData", f.meta)}") { return false; }
     }
     return send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
+}
+
+// --- the queue (Up Next) ---
+
+fn soap_answer(host: str, s: Service, action: str, args: str) -> str uses Net timeout 3 {
+    let q = soap_request(host, s, action, args);
+    let r = http_request(q.method, q.url, q.headers, q.body);
+    if not r.ok { return ""; }
+    return r.body;
+}
+
+// The queue of the group led by host (up to 500 tracks, read 100 at a time), and the track playing in it.
+pub fn up_next(host: str) -> UpNext requires private_ip(host) uses Net {
+    var items = list(QueueItem);
+    var ok = true;
+    while items.len < 500 {
+        let r = soap_answer(host, Service.Content, "Browse", f"<ObjectID>Q:0</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>{items.len}</StartingIndex><RequestedCount>100</RequestedCount><SortCriteria></SortCriteria>");
+        if r.len == 0 { ok = false; break; }
+        let part = parse_queue(r, host);
+        for x in part { items.push(x); }
+        if part.len < 100 or items.len >= int_tag(r, "TotalMatches") { break; }
+    }
+    var current = -1;
+    if starts_with(xml_unescape(tag_text(soap_answer(host, Service.Transport, "GetMediaInfo", zero()), "CurrentURI")), "x-rincon-queue:") {
+        current = int_tag(soap_answer(host, Service.Transport, "GetPositionInfo", zero()), "Track") - 1;
+    }
+    return UpNext { items: items, current: current, ok: ok, };
+}
+
+// Plays track index of the queue on the group led by coordinator (whose address is host), switching to the
+// queue first if the group was playing something else.
+pub fn play_from_queue(host: str, coordinator: str, index: i64) -> bool
+  requires private_ip(host) and starts_with(coordinator, "RINCON_") and index >= 0
+  uses Net
+{
+    if not starts_with(xml_unescape(tag_text(soap_answer(host, Service.Transport, "GetMediaInfo", zero()), "CurrentURI")), "x-rincon-queue:") {
+        if not send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f"x-rincon-queue:{coordinator}#0")}<CurrentURIMetaData></CurrentURIMetaData>") { return false; }
+    }
+    if not send(host, Service.Transport, "Seek", f"{zero()}<Unit>TRACK_NR</Unit><Target>{index + 1}</Target>") { return false; }
+    return send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
+}
+
+// Takes track index out of the queue.
+pub fn remove_from_queue(host: str, index: i64) -> bool requires private_ip(host) and index >= 0 uses Net {
+    return send(host, Service.Transport, "RemoveTrackFromQueue", f"{zero()}<ObjectID>Q:0/{index + 1}</ObjectID><UpdateID>0</UpdateID>");
+}
+
+// Moves track from so it sits before the track now at before (the queue's length puts it last).
+pub fn move_in_queue(host: str, from: i64, before: i64) -> bool requires private_ip(host) and from >= 0 and before >= 0 uses Net {
+    return send(host, Service.Transport, "ReorderTracksInQueue", f"{zero()}<StartingIndex>{from + 1}</StartingIndex><NumberOfTracks>1</NumberOfTracks><InsertBefore>{before + 1}</InsertBefore><UpdateID>0</UpdateID>");
+}
+
+// Empties the queue.
+pub fn clear_queue(host: str) -> bool requires private_ip(host) uses Net {
+    return send(host, Service.Transport, "RemoveAllTracksFromQueue", zero());
 }
 
 // --- pictures from the internet, as data: URLs (the page has no network of its own) ---

@@ -8,6 +8,7 @@
   transition: --base 1.4s var(--ease), --deep 1.4s var(--ease), --accent 1.4s var(--ease);
   --on: 255, 255, 255;
   --ease: cubic-bezier(.2, .7, .2, 1);
+  --noson: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='318 196 388 632'%3E%3Crect x='318' y='196' width='388' height='632' rx='84' fill='%23151515'/%3E%3Ccircle cx='512' cy='338' r='70' fill='%23FF6A2A'/%3E%3Ccircle cx='512' cy='338' r='44' fill='%23151515'/%3E%3Ccircle cx='512' cy='338' r='20' fill='%23FF6A2A'/%3E%3Ccircle cx='512' cy='606' r='146' fill='%23FF6A2A'/%3E%3Ccircle cx='512' cy='606' r='118' fill='%23151515'/%3E%3Ccircle cx='512' cy='606' r='96' fill='%23FF6A2A'/%3E%3Ccircle cx='512' cy='606' r='44' fill='%23151515'/%3E%3C/svg%3E");  /* the Noson speaker, from design/icon.svg */
   --blank: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%233a3a40'/%3E%3Cstop offset='1' stop-color='%2318181b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='400' height='400' fill='url%28%23g%29'/%3E%3Cg fill='%23fff' fill-opacity='.07'%3E%3Crect x='146' y='150' width='28' height='100' rx='9'/%3E%3Crect x='186' y='150' width='28' height='100' rx='9'/%3E%3Crect x='226' y='150' width='28' height='100' rx='9'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.28'%3E%3Cpath d='M146 200h28v41a9 9 0 0 1-9 9h-10a9 9 0 0 1-9-9z'/%3E%3Cpath d='M186 172h28v69a9 9 0 0 1-9 9h-10a9 9 0 0 1-9-9z'/%3E%3Cpath d='M226 212h28v29a9 9 0 0 1-9 9h-10a9 9 0 0 1-9-9z'/%3E%3C/g%3E%3C/svg%3E");  /* the cover for nothing, or no picture */
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -60,9 +61,10 @@ svg { width: 1em; height: 1em; fill: currentColor; display: block; }
 /* the cover going out, laid over the one coming in */
 .art-leaving { position: absolute; left: 0; top: 0; pointer-events: none; animation: cover-out .7s var(--ease) both; }
 @keyframes cover-out { to { opacity: 0; } }
-/* waiting for the first cover: a soft sheen, never an empty box */
-.art.waiting { background: linear-gradient(110deg, rgba(var(--on), .05) 30%, rgba(var(--on), .1) 50%, rgba(var(--on), .05) 70%) 0 0 / 250% 100%;
-  animation: shimmer 1.6s linear infinite; }
+/* no cover yet, or none to show: the Noson speaker on its cream tile, never an empty box; it breathes while a
+   cover may still be on its way */
+.art.waiting { background: #F2ECE1 no-repeat center / auto 62% var(--noson); animation: logo-breathe 2.4s ease-in-out infinite; }
+@keyframes logo-breathe { 50% { filter: brightness(.94); } }
 .reflection.waiting { opacity: 0; }
 
 .info { display: grid; gap: 4px; min-width: 0; }
@@ -744,3 +746,15 @@ select:disabled { opacity: .35; }
 @supports (corner-shape: squircle) { .library-head button.primary { corner-shape: squircle; border-radius: 16px; } }
 .skip, .play, .verdict { position: relative; }
 
+
+/* Up next: drag a row to move it; a line shows where it will land. Tracks already played are quieter. */
+.queue-row { grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; cursor: pointer; border-radius: 10px; }
+.queue-row:hover { background: rgba(var(--on), .05); }
+.queue-row.played { opacity: .45; }
+.queue-row.dragging { opacity: .3; }
+.queue-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.queue-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.queue-row .drop { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; }
+.queue-row .drop svg.icon { width: 13px; height: 13px; }
+.queue-row .drop:hover { background: rgba(var(--on), .1); }
+#upnext-room { opacity: .6; }

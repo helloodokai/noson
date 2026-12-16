@@ -800,6 +800,7 @@ document.addEventListener("keydown", e => {
   if ((e.key === "-" || e.key === "_") && !$("nope").hidden) dislikeSong();
   if ((e.key === "n" || e.key === "N") && !$("notes-open").hidden) $("notes-open").click();
   if ((e.key === "p" || e.key === "P") && !$("playlist-open").hidden) $("playlist-open").click();
+  if (e.key === "u" || e.key === "U") $("queue-open").click();
 });
 
 setInterval(refresh, 2500);

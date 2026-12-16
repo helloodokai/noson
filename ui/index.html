@@ -80,6 +80,7 @@
         <button class="play" id="toggle" aria-label="Play" data-tip="Play or pause  Space"><svg><use href="#i-play"/></svg></button>
         <button class="skip" id="next" aria-label="Next" data-tip="Next  →"><svg><use href="#i-next"/></svg></button>
         <span class="modes">
+          <button class="mode" id="queue-open" data-tip="The queue for this room  U">Up next</button>
           <button class="mode" id="shuffle" aria-pressed="false">Shuffle</button>
           <button class="mode" id="repeat" aria-pressed="false">Repeat</button>
         </span>
@@ -147,6 +148,18 @@
     <button class="close" id="heard-close" aria-label="Back to now playing"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Now playing</button>
   </div>
   <div class="days" id="heard-days"></div>
+</div>
+
+<div class="library saved upnext" id="upnext" data-vow-drag hidden>
+  <div class="library-head">
+    <h2>Up next</h2>
+    <span id="upnext-room"></span>
+    <span id="upnext-count"></span>
+    <button id="upnext-clear">Clear</button>
+    <button class="close" id="upnext-close" aria-label="Back to now playing"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Now playing</button>
+  </div>
+  <p class="exported" id="upnext-said" hidden></p>
+  <div class="days" id="upnext-list" data-vow-nodrag></div>
 </div>
 
 <div class="library saved playlist" id="playlist" data-vow-drag hidden>
@@ -319,6 +332,7 @@
 <script src="art.js"></script>
 <script src="known.js"></script>
 <script src="playlist.js"></script>
+<script src="queue.js"></script>
 <script src="moodmap.js"></script>
 <script src="eq.js"></script>
 <script src="vu.js"></script>

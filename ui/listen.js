@@ -4,7 +4,7 @@
 const albumOf = t => (t.album === t.source || t.album === t.title ? "" : t.album);
 const trackOf = g => ({ title: g.track.title, artist: g.track.artist, album: albumOf(g.track), source: g.track.source, art: g.track.art });
 const sameTrack = (a, b) => Boolean(a && b && a.title === b.title && a.artist === b.artist);
-const overlays = ["rooms", "library", "saved", "heard", "notes", "settings", "playlist", "moodmap", "stats"];
+const overlays = ["rooms", "library", "saved", "heard", "notes", "settings", "playlist", "moodmap", "stats", "upnext"];
 
 // ---------- everything heard: each group's track is logged as it starts ----------
 
