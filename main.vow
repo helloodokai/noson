@@ -403,6 +403,7 @@ fn home() -> str uses Env, Alloc {
 fn config_dir() -> str uses Env, Alloc { return f"{home()}/.config/noson"; }
 fn cache_dir() -> str uses Env, Alloc { return f"{home()}/.cache/noson"; }
 fn songs_file() -> str uses Env, Alloc { return f"{config_dir()}/songs.csv"; }
+fn disliked_file() -> str uses Env, Alloc { return f"{config_dir()}/disliked.csv"; }
 fn heard_file() -> str uses Env, Alloc { return f"{config_dir()}/heard.csv"; }
 fn settings_file() -> str uses Env, Alloc { return f"{config_dir()}/model.txt"; }
 fn facts_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.facts.json"; }
@@ -465,6 +466,7 @@ pub fn save_song(saved: str, title: str, artist: str, album: str, source: str, c
     if card.len > 0 { write_file(saved_card_file(title, artist), card); }
     var all = songs();
     let s = Song { saved: saved, title: title, artist: artist, album: album, source: source, };
+    keep_disliked(without_song(disliked(), s));                 // a song saved is no longer disliked
     if all.len > 0 and same_song(all[all.len - 1], s) { return all; }
     all.push(s);
     return keep(all);
@@ -520,6 +522,57 @@ pub fn keep_thumb(title: str, artist: str, data: str) -> bool uses Env, Fs
 }
 
 // Removes a saved song, and its art once no other saved entry is the same song.
+// --- disliked songs: the ones you turned down, kept as CSV like the saved ones ---
+
+// Every disliked song, oldest first.
+pub fn disliked() -> List[Song] uses Env, Fs(read) {
+    return songs_from_csv(try_read_file(disliked_file(), ""));
+}
+
+fn keep_disliked(all: List[Song]) -> List[Song] uses Env, Fs(write) {
+    make_dir(config_dir());
+    write_file(disliked_file(), songs_csv(all));
+    return all;
+}
+
+// The list without any copy of s.
+fn without_song(all: List[Song], s: Song) -> List[Song] uses Alloc
+  example without_song(list_of([Song { saved: "", title: "Go!", artist: "PSB", album: "", source: "", }]), Song { saved: "x", title: "Go!", artist: "PSB", album: "a", source: "", }).len == 0
+{
+    var out = list(Song);
+    for x in all { if not same_song(x, s) { out.push(x); } }
+    return out;
+}
+
+// Marks a song disliked (on) or not; a song disliked leaves the saved songs. Gives the disliked songs.
+pub fn set_disliked(at: str, title: str, artist: str, album: str, source: str, on: bool) -> List[Song] uses Env, Fs
+  requires title.len > 0
+{
+    let s = Song { saved: at, title: title, artist: artist, album: album, source: source, };
+    var all = without_song(disliked(), s);
+    if on {
+        all.push(s);
+        let saved = songs();
+        let kept = without_song(saved, s);
+        if kept.len != saved.len { keep(kept); }
+    }
+    return keep_disliked(all);
+}
+
+// Suggestions without the songs you disliked.
+fn not_disliked(picks: List[PlaylistSong], bad: List[Song]) -> List[PlaylistSong] uses Alloc
+  example not_disliked(list_of([PlaylistSong { title: "Go!", artist: "PSB", }, PlaylistSong { title: "Siva", artist: "SP", }]), list_of([Song { saved: "", title: "Go!", artist: "PSB", album: "", source: "", }])).len == 1
+{
+    var out = list(PlaylistSong);
+    for p in picks {
+        let s = Song { saved: "", title: p.title, artist: p.artist, album: "", source: "", };
+        var bad_one = false;
+        for b in bad { if same_song(b, s) { bad_one = true; } }
+        if not bad_one { out.push(p); }
+    }
+    return out;
+}
+
 pub fn remove_song(index: i64) -> List[Song] uses Env, Fs
   requires index >= 0
 {
@@ -765,10 +818,17 @@ pub fn playlist_start(title: str, artist: str, album: str) -> NotesStart uses En
 }
 
 // The songs in the model's answer so far, the one playing first.
-pub fn playlist_songs(title: str, artist: str, answer: str) -> List[PlaylistSong] uses Alloc
+pub fn playlist_songs(title: str, artist: str, answer: str) -> List[PlaylistSong] uses Env, Fs(read)
   requires title.len > 0
 {
-    return playlist_from(title, artist, answer);
+    let all = playlist_from(title, artist, answer);
+    if all.len == 0 { return all; }
+    let bad = disliked();
+    var out = list(PlaylistSong);
+    for p in all {
+        if out.len == 0 or not_disliked(list_of([p]), bad).len == 1 { out.push(p); }   // the one playing stays first
+    }
+    return out;
 }
 
 // Writes the playlist to Downloads as "Playlist from TITLE 2026-12-15.csv" (or .txt) and gives its path.
@@ -892,8 +952,8 @@ pub fn mood_start(energy: i64, brightness: i64, near: str) -> NotesStart uses En
 }
 
 // The songs in the model's answer so far.
-pub fn mood_songs_from(answer: str, near: str) -> List[PlaylistSong] uses Alloc {
-    return mood_picks(answer, near);
+pub fn mood_songs_from(answer: str, near: str) -> List[PlaylistSong] uses Env, Fs(read) {
+    return not_disliked(mood_picks(answer, near), disliked());
 }
 
 // Whether MusicBrainz knows a song the model named: SONG_FOUND, SONG_MISSING, or SONG_UNCHECKED if it could not

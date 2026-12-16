@@ -25,6 +25,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Aura**: a soft glow in the song's colours breathes behind the cover, swelling on the beat. Sonos doesn't share the sound itself, so it's an impression made from the song's tempo, energy and the room's volume, not a measurement.
 - **Room sound**: bass, treble and loudness for each room. The speaker keeps them, so they hold in every app.
 - **Saved songs**: keep what you like with its album art and notes; export as CSV or text.
+- **Not for me**: the minus beside Save marks a song you dislike: it is dimmed in Heard and left out of playlist and mood map suggestions.
 - **Heard**: a log of everything that played, to go back to.
 - **Notes** (optional): a model you choose (OpenAI, Anthropic, or Ollama on your own machine) writes
   about the track as it plays, with sources and pictures of the artist. You can pause it at any time.

@@ -216,6 +216,15 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .keep:hover { opacity: 1; box-shadow: inset 0 0 0 1px var(--accent); }
 .keep.kept { opacity: 1; background: var(--accent); color: rgba(0, 0, 0, .82); box-shadow: none; }
 .keep.kept::before { content: "\2713"; }
+/* the minus beside it: not for me. A round pill of the same height; filled when pressed */
+.nope { display: grid; place-items: center; align-self: stretch; aspect-ratio: 1; margin-left: -3px; border-radius: 50%; font-size: 15px; font-weight: 400; line-height: 1;
+        box-shadow: inset 0 0 0 1px rgba(var(--on), .28); opacity: .6; transition: opacity .2s, background .3s, color .3s, box-shadow .3s; }
+.nope svg.icon { width: 12px; height: 12px; stroke-width: 2.2; }
+.nope:hover { opacity: 1; box-shadow: inset 0 0 0 1px rgba(var(--on), .6); }
+.nope.on { opacity: 1; background: rgba(var(--on), .85); color: var(--deep); box-shadow: none; }
+.nope:active { transform: scale(.92); }
+.disliked-row { opacity: .4; }
+.disliked-row b { text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: rgba(var(--on), .5); }
 
 /* ---------- saved songs ---------- */
 .library-head button:disabled { opacity: .25; }

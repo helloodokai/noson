@@ -6,6 +6,8 @@ let home = null;           // the last vow.state(): groups, rooms, tracks
 let focus = "";            // the group on screen, by coordinator id
 let favorites = null;
 let savedSongs = [];       // the saved songs list, oldest first, as Vow keeps it
+let dislikedSongs = [];    // the songs turned down with the minus, oldest first
+const isDisliked = t => Boolean(t.title) && dislikedSongs.some(x => x.title === t.title && x.artist === t.artist);
 let failures = 0;
 let polling = false;
 let drag = null;           // a room being dragged: for its volume, or to another group
@@ -270,6 +272,10 @@ function renderNow() {
   $("playlist-open").hidden = !t.title;
   $("keep").classList.toggle("kept", Boolean(kept));
   $("keep").textContent = kept ? "Saved" : "Save song";
+  $("nope").hidden = !t.title;
+  $("nope").classList.toggle("on", isDisliked(t));
+  $("nope").setAttribute("aria-pressed", String(isDisliked(t)));
+  $("nope").dataset.tip = isDisliked(t) ? "Not for me (again to undo)" : "Not for me";
 
   const on = playing(g);
   const icon = on ? "#i-pause" : "#i-play", use = $("toggle").querySelector("use");
@@ -523,8 +529,24 @@ function keepSong() {
   $("keep").classList.add("kept"); $("keep").textContent = "Saved";
   const art = picture(t.art);
   covers.delete(`${t.title}\n${t.artist}`);
+  dislikedSongs = dislikedSongs.filter(x => !(x.title === t.title && x.artist === t.artist));
   act(vow.save_song(stamp(), t.title, t.artist, t.album === t.source ? "" : t.album, t.source, art.startsWith("data:image/") ? art : "")
     .then(l => { savedSongs = l; render(); }));
+}
+
+// The minus: this song is not for you. It leaves the saved songs, is dimmed in Heard, and playlists and the
+// mood map leave it out of their suggestions. Pressed again, it is undone.
+function dislikeSong() {
+  const g = current();
+  if (!g || !g.track.title) return;
+  const t = g.track, on = !isDisliked(t);
+  $("nope").classList.toggle("on", on);
+  if (on) savedSongs = savedSongs.filter(x => !(x.title === t.title && x.artist === t.artist));
+  act(vow.set_disliked(stamp(), t.title, t.artist, t.album === t.source ? "" : t.album, t.source, on)
+    .then(l => { dislikedSongs = l; render(); }));
+  if (on) dislikedSongs = [...dislikedSongs, { title: t.title, artist: t.artist }];
+  else dislikedSongs = dislikedSongs.filter(x => !(x.title === t.title && x.artist === t.artist));
+  render();
 }
 
 // A saved song's album art, kept with it; read once per song
@@ -746,6 +768,8 @@ $("rooms-close").onclick = () => { $("rooms").hidden = true; };
 $("library-close").onclick = () => { $("library").hidden = true; };
 $("retry").onclick = connect;
 $("keep").onclick = keepSong;
+$("nope").onclick = dislikeSong;
+vow.disliked().then(l => { dislikedSongs = l; render(); }).catch(() => {});
 $("saved-open").onclick = () => { for (const id of overlays) $(id).hidden = id !== "saved"; $("exported").hidden = true; renderSaved(); };
 $("saved-close").onclick = () => { $("saved").hidden = true; };
 $("export-csv").onclick = () => exportSongs("csv");

@@ -48,6 +48,7 @@ function renderHeard() {
     const d = day(x.at);
     if (d !== last) { out.push(el("h3", "day", d)); last = d; }
     const row = el("div", isProgramme(x) ? "song heard-row programme-row" : "song heard-row");
+    if (isDisliked(x)) { row.classList.add("disliked-row"); row.title = "Not for you"; }
     const key = `${x.title}\n${x.artist}`;
     if (on.delete(key)) {
       row.classList.add("now-row");
