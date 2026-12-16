@@ -668,3 +668,14 @@ h1, h2, .library-head h2 { text-wrap: balance; }
 ::-webkit-scrollbar-track { background: transparent; }
 input::selection, textarea::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 @media (prefers-reduced-motion: reduce) { .swap, .play svg.turn, .art-leaving { animation-duration: .01s; } }
+
+/* a radio show between songs: the Noson speaker, faint, and the row itself quieter */
+.programme { background: rgba(var(--on), .04) !important; position: relative; }
+.programme::before { content: ""; position: absolute; inset: 22% 30%; opacity: .32; background: no-repeat center / contain
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 36'%3E%3Cg fill='none' stroke='%23fff' stroke-width='3'%3E%3Crect x='11.5' y='1.5' width='21' height='33' rx='5'/%3E%3Ccircle cx='22' cy='10' r='2.6'/%3E%3Ccircle cx='22' cy='23.5' r='6.2'/%3E%3C/g%3E%3Ccircle cx='22' cy='23.5' r='1.8' fill='%23fff'/%3E%3C/svg%3E"); }
+.programme::after { content: none !important; }
+.programme-row { opacity: .55; }
+.programme-row:hover { opacity: .9; }
+/* lists use the window: full width, with margins that grow on wide screens */
+@media (min-width: 901px) { .library { padding-left: clamp(48px, 7vw, 160px); padding-right: clamp(48px, 7vw, 160px); } }
+.days, .alarm-list, .stats { max-width: none; }

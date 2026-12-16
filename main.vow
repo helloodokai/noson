@@ -532,6 +532,32 @@ pub fn cover(title: str, artist: str) -> str
     return found;
 }
 
+fn thumb_file(title: str, artist: str) -> str uses Env, Alloc { return f"{config_dir()}/covers/{track_key(title, artist)}.thumb.txt"; }
+
+// The small covers kept for lists, for many songs in one go: songs is a JSON list of [title, artist], and the
+// answer a JSON list of pictures in the same order, "" for one not kept yet. Read from disk only, so it is quick.
+pub fn thumbs(songs: str) -> str uses Env, Fs(read) {
+    var out = "";
+    for i in 0..json_len(songs, "") {
+        let t = json_str(songs, f"{i}.0", "");
+        var d = "";
+        if t.len > 0 { d = try_read_file(thumb_file(t, json_str(songs, f"{i}.1", "")), ""); }
+        if i > 0 { out = f"{out},"; }
+        out = f"{out}{json_quote(d)}";
+    }
+    return f"[{out}]";
+}
+
+// Keeps a song's small cover, made by the page from the full one; "none" marks a song with no cover at all.
+pub fn keep_thumb(title: str, artist: str, data: str) -> bool uses Env, Fs
+  requires title.len > 0
+{
+    if data != "none" and (not data.starts_with("data:image/jpeg;base64,") or data.len > 80000) { return false; }
+    make_dir(f"{config_dir()}/covers");
+    write_file(thumb_file(title, artist), data);
+    return true;
+}
+
 // Removes a saved song, and its art once no other saved entry is the same song.
 pub fn remove_song(index: i64) -> List[Song] uses Env, Fs
   requires index >= 0

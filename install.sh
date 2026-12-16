@@ -47,7 +47,8 @@ build_here() {
   if [ "$OS" = Darwin ]; then
     "$TMP/vow/bin/vowc" build "$TMP/src/main.vow" --app --release -o "$TMP/Noson.app" >/dev/null
   else
-    "$TMP/vow/bin/vowc" build "$TMP/src/main.vow" --app --release -o "$TMP/Noson" >/dev/null
+    mkdir -p "$TMP/Noson"
+    "$TMP/vow/bin/vowc" build "$TMP/src/main.vow" --app --release -o "$TMP/Noson/Noson" >/dev/null
     cp "$TMP/src/icon.png" "$TMP/Noson/icon.png"
   fi
 }

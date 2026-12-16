@@ -37,7 +37,8 @@ jobs:
       - name: Build (Linux)
         if: runner.os == 'Linux'
         run: |
-          "$RUNNER_TEMP/vow/bin/vowc" build main.vow --app --release -o dist/Noson
+          mkdir -p dist/Noson
+          "$RUNNER_TEMP/vow/bin/vowc" build main.vow --app --release -o dist/Noson/Noson
           cp icon.png dist/Noson/icon.png
           tar -czf "${{ matrix.asset }}" -C dist Noson
       - uses: actions/upload-artifact@v4

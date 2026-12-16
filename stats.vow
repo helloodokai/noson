@@ -71,6 +71,7 @@ pub fn stats_of(all: List[Play], today: str) -> Stats uses Alloc
     var rooms = list(str);
     var sources = list(str);
     for p in all {
+      if not is_programme(p.title, p.artist, p.source) {
         if p.at.len >= 13 {
             let h = parse_i64(p.at[11..13], -1);
             if h >= 0 and h < 24 { hours[h] = hours[h] + 1; }
@@ -80,6 +81,7 @@ pub fn stats_of(all: List[Play], today: str) -> Stats uses Alloc
         songs.push(f"{p.title} · {p.artist}");
         sources.push(p.source);
         for r in play_rooms(p.rooms) { rooms.push(r); }
+      }
     }
     var days = list(Count);
     var back = 13;
@@ -94,7 +96,11 @@ pub fn stats_of(all: List[Play], today: str) -> Stats uses Alloc
     for k in a { n_artists += 1; }
     var n_songs = 0;
     for k in s { n_songs += 1; }
-    return Stats { plays: all.len, songs: n_songs, artists: n_artists, hours: hours, days: days,
+    var songs_heard = 0;
+    for p in all {
+        if not is_programme(p.title, p.artist, p.source) { songs_heard += 1; }
+    }
+    return Stats { plays: songs_heard, songs: n_songs, artists: n_artists, hours: hours, days: days,
                    top_artists: top_counts(a, 5), top_songs: top_counts(s, 5),
                    rooms: top_counts(stats_tally(rooms), 6), sources: top_counts(stats_tally(sources), 4), };
 }

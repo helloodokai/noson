@@ -45,7 +45,7 @@ function renderHeard() {
   for (const x of heardList) {
     const d = day(x.at);
     if (d !== last) { out.push(el("h3", "day", d)); last = d; }
-    const row = el("div", "song heard-row");
+    const row = el("div", isProgramme(x) ? "song heard-row programme-row" : "song heard-row");
     row.append(el("time", "", x.at.slice(11)));
     const what = el("div", "what");
     what.append(el("b", "", x.title), el("span", "", [x.artist, x.album].filter(Boolean).join(" · ")));

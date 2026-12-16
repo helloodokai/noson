@@ -94,3 +94,48 @@ pub fn without_play(all: List[Play], at: str, title: str, rooms: str) -> List[Pl
     }
     return out;
 }
+
+// Where a time like 7:30 or 16:00 ends in text at or after from; -1 if there is none.
+fn time_end(s: str, from: i64) -> i64
+  example time_end("Huw Stephens 16:00 - 19:00", 0) == 18
+  example time_end("no time", 0) == -1
+{
+    var i = from;
+    while i + 2 < s.len {
+        if s[i] == 58u8 and i > 0 and s[i - 1] >= 48u8 and s[i - 1] <= 57u8 and s[i + 1] >= 48u8 and s[i + 1] <= 57u8 and s[i + 2] >= 48u8 and s[i + 2] <= 57u8 {
+            return i + 3;
+        }
+        i += 1;
+    }
+    return -1;
+}
+
+// A time slot like "16:00 – 19:00" in the text: a time, a dash, and another time.
+fn has_slot(text: str) -> bool uses Alloc
+  example has_slot("Huw Stephens 16:00 – 19:00") == true
+  example has_slot("Lauren Laverne 10:00-13:00") == true
+  example has_slot("Song 2") == false
+  example has_slot("Live at 8:00") == false
+{
+    let s = text.replace("–", "-").replace("—", "-");
+    let a = time_end(s, 0);
+    if a < 0 { return false; }
+    var i = a;
+    while i < s.len and s[i] == 32u8 { i += 1; }
+    if i >= s.len or s[i] != 45u8 { return false; }
+    return time_end(s, i) > 0;
+}
+
+// Whether a play is the station talking about itself (the show and its time slot, or just the station's
+// name) rather than a song.
+pub fn is_programme(title: str, artist: str, source: str) -> bool uses Alloc
+  example is_programme("6 Musicology", "Huw Stephens 16:00 – 19:00", "Radio 6 Music") == true
+  example is_programme("Radio 6 Music", "", "Radio 6 Music") == true
+  example is_programme("The Fox in the Snow", "Belle and Sebastian", "Radio 6 Music") == false
+  example is_programme("Teardrop", "Massive Attack", "") == false
+{
+    if has_slot(artist) or has_slot(title) { return true; }
+    let station = source.trim();
+    if station.len == 0 { return false; }
+    return title.trim() == station or artist.trim() == station or artist.trim().len == 0;
+}
