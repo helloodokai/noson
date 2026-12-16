@@ -717,3 +717,35 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--acc
 .rhead { align-items: center; }
 .rhead .gart { margin-right: -4px; }
 .rhead .rplaying { flex: 1; min-width: 0; }
+
+/* ---------- modern finish: what WebKit (the Mac's WKWebView, WebKitGTK on Linux) can do; each extra is guarded ---------- */
+:root { color-scheme: dark; accent-color: var(--accent); }
+body { -webkit-font-smoothing: antialiased; font-optical-sizing: auto; font-kerning: normal; }
+.vol, .rvol, time, #pos, #left, .stats b { font-variant-numeric: tabular-nums; }
+.prose p, .say { text-wrap: pretty; hanging-punctuation: first allow-end; }
+a { text-decoration-thickness: from-font; text-underline-offset: .2em; }
+.library, .prose, #room-list { scrollbar-gutter: stable; }
+
+/* every dropdown: the system arrow is gone; a drawn chevron in the text colour sits a comfortable step in from the edge */
+select, .rmove, .settings select, .alarm select { -webkit-appearance: none; appearance: none; padding-right: 30px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='white' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 12px center; background-size: 9px 6px; background-repeat: no-repeat; }
+select:disabled { opacity: .35; }
+.rmove { padding-left: 10px; max-width: 7em; }
+
+/* the words in a pill or button sit on their optical middle, not their line box */
+@supports (text-box: trim-both cap alphabetic) {
+  .pill, .rmove, select, .mute, .ghead { text-box: trim-both cap alphabetic; }
+  .pill { padding-block: 8px; }
+  .rmove, select { padding-block: 9px; }
+}
+
+/* squircles: continuous corners on every card, tile, frame and field where the engine has them */
+@supports (corner-shape: squircle) {
+  .group, .room, .rgroup, .alone, .settings .group-set, select, input[type=search], input[type=text], input[type=password],
+  .library-head input, .eq-panel, .news, .alarm, .art { corner-shape: squircle; }
+  .group { border-radius: 26px; }
+  .room { border-radius: 20px; }
+  .rgroup { border-radius: 24px; }
+  select, .rmove, .settings select, .alarm select, input[type=search], input[type=text], input[type=password] { border-radius: 16px; }
+}
