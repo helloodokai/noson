@@ -113,7 +113,7 @@ function renderPlaylist() {
   if (!list.track) {
     $("playlist-count").textContent = "";
     $("playlist-writer").hidden = true;
-    for (const id of ["playlist-csv", "playlist-txt", "playlist-play"]) $(id).disabled = true;
+    for (const id of ["playlist-csv", "playlist-txt", "playlist-play", "playlist-save"]) $(id).disabled = true;
     $("playlist-list").replaceChildren(el("li", "empty", now
       ? `Make a playlist of 20 songs that starts with “${now.title}”, chosen by the model in Settings.`
       : "Play something, then make a playlist of 20 songs that starts with it."));
@@ -123,7 +123,7 @@ function renderPlaylist() {
   $("playlist-writer").hidden = !list.by;
   $("playlist-writer").textContent = list.by ? `Chosen by ${list.by}` : "";
   for (const id of ["playlist-csv", "playlist-txt"]) $(id).disabled = !list.done || n < 2;
-  if (!$("playlist-play").textContent.includes("…")) $("playlist-play").disabled = !list.done || n < 2;
+  for (const id of ["playlist-play", "playlist-save"]) if (!$(id).textContent.includes("…")) $(id).disabled = !list.done || n < 2;
   const rows = list.songs.map((s, i) => {
     const row = el("li", "song track");
     row.append(el("span", "n", String(i + 1)));

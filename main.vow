@@ -395,19 +395,22 @@ fn keep_spotify_code(code: str) -> bool uses Secret, Net("accounts.spotify.com")
 
 pub fn spotify_sign_out() -> bool uses Secret { return keychain_delete("SPOTIFY_REFRESH"); }
 
-// A short-lived token that acts as the signed-in person; "" if not signed in or Spotify says no.
-fn spotify_user_token() -> str uses Secret, Net("accounts.spotify.com") timeout 10 {
-    if not spotify_connected() or not has_secret("SPOTIFY_REFRESH") { return ""; }
+struct UserToken { token: str, scope: str, }
+
+// A short-lived token that acts as the signed-in person, and what it may do; token "" if not signed in or
+// Spotify says no.
+fn spotify_user() -> UserToken uses Secret, Net("accounts.spotify.com") timeout 10 {
+    if not spotify_connected() or not has_secret("SPOTIFY_REFRESH") { return UserToken { token: "", scope: "", }; }
     let id = secret("SPOTIFY_CLIENT_ID", "accounts.spotify.com");
     let key = secret("SPOTIFY_CLIENT_SECRET", "accounts.spotify.com");
     let refresh = secret("SPOTIFY_REFRESH", "accounts.spotify.com");
     let r = http_request("POST", "https://accounts.spotify.com/api/token",
                          list_of([f"Authorization: Basic {id}:{key}", "Content-Type: application/x-www-form-urlencoded"]),
                          f"grant_type=refresh_token&refresh_token={refresh}");
-    if not r.ok { return ""; }
+    if not r.ok { return UserToken { token: "", scope: "", }; }
     let renewed = json_str(r.body, "refresh_token", "");
     if renewed.len > 0 { keychain_set("SPOTIFY_REFRESH", renewed); }
-    return json_str(r.body, "access_token", "");
+    return UserToken { token: json_str(r.body, "access_token", ""), scope: json_str(r.body, "scope", ""), };
 }
 
 pub struct SpotifyLists { lists: List[SpotifyList], error: str, }
@@ -415,7 +418,7 @@ pub struct SpotifyLists { lists: List[SpotifyList], error: str, }
 // The signed-in person's playlists, theirs and the ones they follow, in Spotify's order (up to 200).
 pub fn spotify_playlists() -> SpotifyLists uses Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10 {
     var out = list(SpotifyList);
-    let token = spotify_user_token();
+    let token = spotify_user().token;
     if token.len == 0 { return SpotifyLists { lists: out, error: "signin", }; }
     var url = "https://api.spotify.com/v1/me/playlists?limit=50";
     var pages = 0;
@@ -436,6 +439,42 @@ pub fn play_spotify_list(host: str, coordinator: str, id: str, name: str) -> boo
   uses Net
 {
     return play_uri(host, coordinator, spotify_list_uri(id), spotify_list_meta(id, name));
+}
+
+pub struct MadeList { added: i64, missing: i64, url: str, error: str, }
+
+// Saves songs (a JSON list of {title, artist}) as a new private playlist on the signed-in person's Spotify, each
+// found by title and artist. error is "signin" (not signed in), "again" (signed in before Noson could make
+// playlists), "none" (none of them found) or what Spotify said.
+pub fn save_to_spotify(name: str, songs: str) -> MadeList uses Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10
+  requires name.trim().len > 0
+{
+    let me = spotify_user();
+    if me.token.len == 0 { return MadeList { added: 0, missing: 0, url: "", error: "signin", }; }
+    if not can_make_lists(me.scope) { return MadeList { added: 0, missing: 0, url: "", error: "again", }; }
+    let bearer = f"Authorization: Bearer {me.token}";
+    let n = json_len(songs, "");
+    var asks = list(HttpRequest);
+    for i in 0..n {
+        asks.push(HttpRequest { method: "GET", url: spotify_search_url(json_str(songs, f"{i}.title", ""), json_str(songs, f"{i}.artist", "")),
+                                headers: list_of([bearer]), body: "", });
+    }
+    let found = http_all(asks);
+    var ids = list(str);
+    for i in 0..n {
+        if found[i].ok {
+            let id = spotify_pick(found[i].body, json_str(songs, f"{i}.artist", ""));
+            if id.len > 0 and ids.len < 100 { ids.push(id); }
+        }
+    }
+    if ids.len == 0 { return MadeList { added: 0, missing: n, url: "", error: "none", }; }
+    let json = list_of([bearer, "Content-Type: application/json"]);
+    let made = http_request("POST", "https://api.spotify.com/v1/me/playlists", json, new_list_body(name.trim(), "Made in Noson"));
+    let id = json_str(made.body, "id", "");
+    if not made.ok or id.len == 0 { return MadeList { added: 0, missing: n, url: "", error: f"spotify {made.status}", }; }
+    let added = http_request("POST", f"https://api.spotify.com/v1/playlists/{id}/items", json, add_items_body(ids));
+    if not added.ok { return MadeList { added: 0, missing: n, url: "", error: f"spotify {added.status}", }; }
+    return MadeList { added: ids.len, missing: n - ids.len, url: json_str(made.body, "external_urls.spotify", ""), error: "", };
 }
 
 pub struct Played { queued: i64, missing: i64, error: str, }

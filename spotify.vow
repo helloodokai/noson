@@ -63,6 +63,9 @@ pub fn spotify_meta(id: str, title: str, artist: str) -> str uses Alloc
 
 pub const SPOTIFY_PORT: i64 = 8899;
 
+// Read playlists, and make private ones from Noson's.
+pub fn spotify_scopes() -> str { return "playlist-read-private playlist-read-collaborative playlist-modify-private"; }
+
 // Where Spotify sends the browser back after sign-in; the person adds this to their app at developer.spotify.com.
 pub fn spotify_redirect() -> str uses Alloc
   example spotify_redirect() == "http://127.0.0.1:8899/callback"
@@ -76,7 +79,7 @@ pub fn spotify_sign_in_url(client_id: str, state: str) -> str uses Alloc
   example spotify_sign_in_url("abc", "s1").contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8899%2Fcallback")
   example spotify_sign_in_url("abc", "s1").ends_with("&state=s1")
 {
-    let scopes = url_encode("playlist-read-private playlist-read-collaborative");
+    let scopes = url_encode(spotify_scopes());
     return f"https://accounts.spotify.com/authorize?response_type=code&client_id={url_encode(client_id)}&scope={scopes}&redirect_uri={url_encode(spotify_redirect())}&state={url_encode(state)}";
 }
 
@@ -142,4 +145,34 @@ pub fn spotify_list_meta(id: str, name: str) -> str uses Alloc
   example spotify_list_meta("p1", "A").contains("id=\"1006206cspotify%3aplaylist%3ap1\"")
 {
     return f"<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\"><item id=\"1006206cspotify%3aplaylist%3a{id}\" parentID=\"\" restricted=\"true\"><dc:title>{xml_escape(name)}</dc:title><upnp:class>object.container.playlistContainer</upnp:class><desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">SA_RINCON2311_X_#Svc2311-0-Token</desc></item></DIDL-Lite>";
+}
+
+// Whether a token's scope (from Spotify's token answer) lets Noson make playlists; older sign-ins can only read.
+pub fn can_make_lists(scope: str) -> bool uses Alloc
+  example can_make_lists("playlist-read-private playlist-modify-private")
+  example can_make_lists("playlist-read-private playlist-read-collaborative") == false
+{
+    for s in scope.split(" ") {
+        if s == "playlist-modify-private" { return true; }
+    }
+    return false;
+}
+
+// The body that makes a private playlist.
+pub fn new_list_body(name: str, about: str) -> str uses Alloc
+  example new_list_body("Run \"fast\"", "By Noson") == "{\"name\": \"Run \\\"fast\\\"\", \"description\": \"By Noson\", \"public\": false}"
+{
+    return f"{{\"name\": {json_quote(name)}, \"description\": {json_quote(about)}, \"public\": false}}";
+}
+
+// The body that adds tracks (Spotify ids, in order) to a playlist; Spotify takes up to 100 at a time.
+pub fn add_items_body(ids: List[str]) -> str uses Alloc
+  example add_items_body(list_of(["a", "b"])) == "{\"uris\": [\"spotify:track:a\", \"spotify:track:b\"]}"
+{
+    var uris = "";
+    for i in 0..ids.len {
+        if i > 0 { uris = f"{uris}, "; }
+        uris = f"{uris}{json_quote(f"spotify:track:{ids[i]}")}";
+    }
+    return f"{{\"uris\": [{uris}]}}";
 }

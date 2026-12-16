@@ -212,6 +212,7 @@ function renderSpot() {
   if (mm.error) rows.push(el("li", "empty", mm.error));
   $("mm-picks").replaceChildren(...rows);
   $("mm-play").hidden = mm.stream || mm.picks.length < 2;
+  $("mm-save").hidden = $("mm-play").hidden;
 }
 
 function renderMoodMap() {

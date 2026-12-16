@@ -290,3 +290,21 @@ async function playSongs(button, songs) {
 }
 $("playlist-play").onclick = () => playSongs($("playlist-play"), list.songs);
 $("mm-play").onclick = () => playSongs($("mm-play"), mm.picks);
+
+// Saves songs as a new private playlist on your Spotify; the button says how it went.
+async function saveSongs(button, name, songs) {
+  if (!songs.length) return;
+  const label = button.textContent;
+  button.disabled = true; button.textContent = "Saving to Spotify…";
+  const r = await vow.save_to_spotify(name, JSON.stringify(songs.map(s => ({ title: s.title, artist: s.artist })))).catch(() => ({ error: "failed" }));
+  button.textContent = !r.error ? `Saved ${r.added} to Spotify${r.missing ? ` (${r.missing} not found)` : ""}`
+    : r.error === "signin" ? "Sign in to Spotify in Settings first"
+    : r.error === "again" ? "Sign in to Spotify again in Settings"
+    : r.error === "none" ? "None of these are on Spotify"
+    : "Spotify didn't take it";
+  if (!r.error) spotifyLists = null;           // the new one shows under Favourites next time
+  setTimeout(() => { button.textContent = label; button.disabled = false; }, 6000);
+}
+const today = () => new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" });
+$("playlist-save").onclick = () => saveSongs($("playlist-save"), list.track ? `More like ${list.track.title}` : `Noson playlist, ${today()}`, list.songs);
+$("mm-save").onclick = () => saveSongs($("mm-save"), `Mood map picks, ${today()}`, mm.picks);
