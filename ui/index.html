@@ -258,6 +258,15 @@
     </label>
   </section>
   <section class="group-set">
+    <h3>Mood map</h3>
+    <p class="say">Place songs you hear on the mood map quietly in the background, one at a time, while Noson is open. Each song is one short ask of your model.</p>
+    <div class="seg" id="map-background" role="radiogroup" data-vow-nodrag>
+      <button data-on="1" role="radio">In the background</button>
+      <button data-on="0" role="radio">Only when I ask</button>
+    </div>
+    <p class="say small" id="map-background-said" hidden></p>
+  </section>
+  <section class="group-set">
     <h3>Play songs on your speakers</h3>
     <p class="say">To play a playlist or the mood map's picks on a speaker, Noson finds each song on Spotify. That needs a free Spotify developer key of your own: make an app at <a href="#" id="spotify-dash">developer.spotify.com</a> and paste its Client ID and secret here. Sonos plays them with the Spotify account it already has.</p>
     <div id="spotify-key-row" class="row" data-vow-nodrag>

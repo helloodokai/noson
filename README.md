@@ -32,7 +32,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
   three moods, and a radar of energy, brightness, danceability, acoustic, vocals and tempo. It's the model's
   judgement, guided by the song's measured tempo, genres and year from [Deezer](https://developers.deezer.com)'s
   open catalogue, which the card also shows.
-- **Mood map** (optional): every song you've heard, placed by its sound card, brightness across and energy up.
+- **Mood map** (optional): every song you've heard, placed by its sound card, brightness across and energy up. Settings can place songs in the background while Noson is open.
   Drag the dot to a feel to see your songs near it, and ask the model for new ones there.
   Songs the model names are checked against [MusicBrainz](https://musicbrainz.org); any it doesn't know are marked.
 - **Playlist** (optional): ask the same model for 20 songs that follow the one playing, then export them

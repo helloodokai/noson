@@ -295,3 +295,53 @@ $("moodmap-open").onclick = openMoodMap;
 $("moodmap-close").onclick = closeMoodMap;
 $("mm-more").onclick = placeMore;
 $("mm-find").onclick = findMoodPicks;
+
+// ---------- placing songs in the background (Settings turns it on) ----------
+
+// While on, songs heard without a sound card get one, newest first, one at a time with a pause between, so the
+// map is full when it opens. It steps aside while the map's own Place button is running, and rests when there
+// is nothing left or the model cannot be reached.
+const mapBg = { on: false, running: false, placed: 0, said: "" };
+
+function showMapBackground() {
+  for (const b of document.querySelectorAll("#map-background button")) b.setAttribute("aria-checked", String((b.dataset.on === "1") === mapBg.on));
+  $("map-background-said").hidden = !mapBg.said;
+  $("map-background-said").textContent = mapBg.said;
+}
+
+async function placeInBackground() {
+  if (mapBg.running) return;
+  mapBg.running = true;
+  const wanted = () => mapBg.on && !mm.mapping;
+  try {
+    while (mapBg.on) {
+      if (mm.mapping) { await wait(5000); continue; }
+      const list = await vow.mood_songs().catch(() => []);
+      const todo = list.filter(s => !s.card && !isProgramme(s));
+      if (!todo.length) { mapBg.said = mapBg.placed ? `Every song is on the map (${mapBg.placed} placed in the background).` : "Every song is on the map."; showMapBackground(); await wait(10 * 60000); continue; }
+      const s = todo[0];
+      const r = await askCard(asTrack(s), wanted);
+      if (r.error) { mapBg.said = WHY[r.error] || `Resting: ${r.error}`; showMapBackground(); await wait(10 * 60000); continue; }
+      if (r.card) {
+        mapBg.placed += 1;
+        mapBg.said = `${todo.length - 1} songs left to place.`;
+        showMapBackground();
+        const shown = mm.songs.find(x => x.title === s.title && x.artist === s.artist);
+        if (shown && !$("moodmap").hidden) { try { shown.card = JSON.parse(r.card); shown.fresh = true; } catch (_) {} renderMoodMap(); }
+      }
+      await wait(20000);
+    }
+  } finally {
+    mapBg.running = false;
+  }
+}
+
+vow.map_in_background().then(on => { mapBg.on = on; showMapBackground(); if (on) placeInBackground(); }).catch(() => {});
+for (const b of document.querySelectorAll("#map-background button")) {
+  b.onclick = async () => {
+    mapBg.on = await vow.set_map_in_background(b.dataset.on === "1").catch(() => mapBg.on);
+    if (!mapBg.on) mapBg.said = "";
+    showMapBackground();
+    if (mapBg.on) placeInBackground();
+  };
+}
