@@ -10,15 +10,26 @@ const artQueue = [];
 let artBusy = false, touched = 0;
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { touched = Date.now(); }, true);
 
-// a data: URL that really is a picture, or ""
+// a data: URL that really is a picture, or "". A picture of one flat colour counts as none: some stations
+// send a plain grey square as their "cover" for every song.
 async function decodes(d) {
   if (typeof d !== "string" || !d.startsWith("data:image/")) return "";
   try {
     const img = new Image();
     img.src = d;
     await img.decode();
-    return img.naturalWidth > 1 ? d : "";
+    return img.naturalWidth > 1 && !flat(img) ? d : "";
   } catch (_) { return ""; }
+}
+function flat(img) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 16;
+  const x = c.getContext("2d");
+  x.drawImage(img, 0, 0, 16, 16);
+  const px = x.getImageData(0, 0, 16, 16).data;
+  let lo = 255, hi = 0;
+  for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) { lo = Math.min(lo, px[i + k]); hi = Math.max(hi, px[i + k]); }
+  return hi - lo < 10;
 }
 
 // a full cover for a song (for the big places: the now-playing cover, notes)
