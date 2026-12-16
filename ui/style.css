@@ -679,6 +679,18 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--acc
 /* lists use the window: full width, with margins that grow on wide screens */
 @media (min-width: 901px) { .library { padding-left: clamp(48px, 7vw, 160px); padding-right: clamp(48px, 7vw, 160px); } }
 .days, .alarm-list, .stats { max-width: none; }
+
+/* the murmuration: sharp dots over the blurred aura, behind the cover */
+.flock { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: -1; }
+.aura[hidden] + .flock { display: none; }
+/* "Built by Odokai": small and quiet in the corner of every screen; the mark's arc wears the page's accent */
+.made { position: fixed; right: 16px; bottom: calc(10px + var(--safe-bottom, 0px)); z-index: 60; margin: 0;
+  font-size: 10.5px; letter-spacing: .02em; opacity: .33; pointer-events: none; transition: opacity .25s; }
+.made a { pointer-events: auto; color: inherit; text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.made:has(a:hover) { opacity: .8; }
+.made svg { width: 10px; height: 10px; overflow: visible; fill: none; stroke-width: 8.57; display: inline-block; }
+.made .ink { stroke: currentColor; }
+.made .arc { stroke: var(--accent); transition: stroke 1.4s var(--ease); }
 /* The Mac window's title bar strip takes its own clicks (it moves the window), so nothing to press sits in it:
    the runtime tells the page its height as --vow-titlebar (0 where there is none). */
 .top, .close { top: max(12px, calc(var(--vow-titlebar, 0px) + 2px)); }
