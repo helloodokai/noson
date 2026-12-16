@@ -835,3 +835,11 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
 .ask-steps li.failed { opacity: .85; }
 .ask-steps li.failed::before { content: "✕"; left: 2px; color: #ff6961; }
 .ask-steps .why { opacity: .6; }
+
+/* your Spotify playlists, under the Sonos favourites */
+.lib-spotify { margin-top: 48px; }
+.library-sub { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.library-sub h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; margin: 0; }
+.library-sub h3 svg { width: 16px; height: 16px; opacity: .7; }
+.library-sub input { font: inherit; font-size: 13px; color: inherit; background: rgba(var(--on), .07); border: 0; border-radius: 999px; padding: 6px 14px; outline: none; width: 200px; -webkit-user-select: text; user-select: text; }
+.tile .sub { font-size: 11px; opacity: .5; margin-top: -6px; }

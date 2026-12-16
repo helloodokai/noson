@@ -181,10 +181,51 @@ $("stats-close").onclick = () => { $("stats").hidden = true; };
 
 // ---------- playing songs on a speaker (through Spotify, with your own key) ----------
 
+let spotifyAccount = "nokey", signIn = null;
 async function showSpotifyKey() {
-  const ok = await vow.spotify_connected().catch(() => false);
-  $("spotify-key-row").hidden = ok; $("spotify-keyed").hidden = !ok;
+  const a = spotifyAccount = await vow.spotify_account().catch(() => "nokey");
+  const keyed = a === "out" || a === "in";
+  $("spotify-key-row").hidden = keyed; $("spotify-keyed").hidden = !keyed; $("spotify-account").hidden = !keyed;
+  $("spotify-again").hidden = a !== "needid";
+  $("spotify-redirect").hidden = a !== "out";
+  $("spotify-sign-in").hidden = a !== "out";
+  $("spotify-sign-in").textContent = signIn ? "Stop waiting" : "Sign in to Spotify";
+  $("spotify-sign-out").hidden = a !== "in";
+  if (a === "in") $("spotify-said").textContent = "Your playlists are under Favourites.";
+  else if (signIn) $("spotify-said").textContent = "Waiting for Spotify in your browser…";
 }
+
+function stopSignIn(said) {
+  if (signIn) vow.spotify_sign_in_stop(signIn.listener).catch(() => {});
+  signIn = null;
+  $("spotify-said").textContent = said;
+  showSpotifyKey();
+}
+
+// Signing in happens in the browser; Noson listens on this computer for Spotify to send it back.
+$("spotify-sign-in").onclick = async () => {
+  if (signIn) { stopSignIn(""); return; }
+  const s = await vow.spotify_sign_in().catch(() => ({ error: "failed" }));
+  if (s.error) {
+    $("spotify-said").textContent = s.error === "port" ? "Another program is using port 8899. Close it and try again." : "Couldn't start signing in.";
+    return;
+  }
+  signIn = s;
+  showSpotifyKey();
+  const until = Date.now() + 5 * 60000;
+  while (signIn === s) {
+    await wait(1000);
+    if (signIn !== s) return;
+    if (Date.now() > until) { stopSignIn("Spotify didn't come back. Check the Redirect URI in your app's settings, then try again."); return; }
+    const r = await vow.spotify_sign_in_wait(s.listener, s.state).catch(() => "failed");
+    if (!r || signIn !== s) continue;
+    signIn = null;
+    spotifyLists = null;
+    $("spotify-said").textContent = r === "in" ? "" : r === "refused" ? "Sign-in cancelled." : "Spotify didn't accept the sign-in. Try again.";
+    showSpotifyKey();
+  }
+};
+$("spotify-sign-out").onclick = async () => { await vow.spotify_sign_out().catch(() => false); spotifyLists = null; $("spotify-said").textContent = ""; showSpotifyKey(); };
 $("spotify-dash").onclick = e => { e.preventDefault(); openLink("https://developer.spotify.com/dashboard"); };
 $("spotify-connect").onclick = async () => {
   const id = $("spotify-id").value.trim(), key = $("spotify-secret").value.trim();
@@ -193,8 +234,48 @@ $("spotify-connect").onclick = async () => {
   $("spotify-id").value = ""; $("spotify-secret").value = "";
   showSpotifyKey();
 };
-$("spotify-disconnect").onclick = async () => { await vow.disconnect_spotify().catch(() => false); showSpotifyKey(); };
+$("spotify-disconnect").onclick = async () => { await vow.disconnect_spotify().catch(() => false); spotifyLists = null; showSpotifyKey(); };
 $("settings-open").addEventListener("click", showSpotifyKey);
+
+// ---------- your Spotify playlists, under Favourites; one tap plays one in the room on screen ----------
+
+let spotifyLists = null;           // null until asked for, then {lists, error}
+async function openSpotifyLists() {
+  await showSpotifyKey();
+  $("lib-spotify").hidden = spotifyAccount !== "in";
+  if (spotifyAccount !== "in") return;
+  if (!spotifyLists) {
+    renderSpotifyLists();
+    spotifyLists = await vow.spotify_playlists().catch(() => ({ lists: [], error: "failed" }));
+  }
+  renderSpotifyLists();
+}
+
+function renderSpotifyLists() {
+  const box = $("spl-tiles");
+  if (!spotifyLists) {
+    box.replaceChildren(...Array.from({ length: 6 }, () => { const t = el("div", "tile"); t.append(el("div", "cover waiting"), el("div", "name bone")); return t; }));
+    return;
+  }
+  if (spotifyLists.error) { box.replaceChildren(el("p", "empty", spotifyLists.error === "signin" ? "Sign in to Spotify again in Settings." : "Couldn't reach Spotify just now.")); return; }
+  const find = $("spl-find").value.trim().toLowerCase();
+  const shown = spotifyLists.lists.filter(l => !find || l.name.toLowerCase().includes(find));
+  if (!shown.length) { box.replaceChildren(el("p", "empty", find ? "No playlist by that name." : "No playlists on this Spotify account yet.")); return; }
+  box.replaceChildren(...shown.map(l => {
+    const b = el("button", "tile");
+    const c = el("div", "cover");
+    const pic = l.art ? picture(l.art) : "";
+    if (pic) c.style.backgroundImage = `url("${pic}")`;
+    else if (l.art) { c.classList.add("waiting"); Promise.resolve(art.get(l.art)).then(d => { c.classList.remove("waiting"); c.style.backgroundImage = d ? `url("${d}")` : `url("${madeCover(l.name, "Playlist")}")`; }); }
+    else c.style.backgroundImage = `url("${madeCover(l.name, "Playlist")}")`;
+    b.append(c, el("div", "name", l.name), el("div", "sub", `${l.count} song${l.count === 1 ? "" : "s"}`));
+    b.onclick = () => { const g = current(); if (!g) return; $("library").hidden = true; act(vow.play_spotify_list(g.host, g.id, l.id, l.name)); };
+    return b;
+  }));
+}
+$("spl-find").oninput = renderSpotifyLists;
+$("spl-find").onkeydown = e => e.stopPropagation();
+$("library-open").addEventListener("click", openSpotifyLists);
 
 // Plays songs ([{title, artist}]) in the room on screen, in place of its queue; the button says how it went.
 async function playSongs(button, songs) {

@@ -58,3 +58,88 @@ pub fn spotify_meta(id: str, title: str, artist: str) -> str uses Alloc
 {
     return f"<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\"><item id=\"00032020spotify%3atrack%3a{id}\" restricted=\"true\"><dc:title>{xml_escape(title)}</dc:title><dc:creator>{xml_escape(artist)}</dc:creator><upnp:class>object.item.audioItem.musicTrack</upnp:class><desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">SA_RINCON2311_X_#Svc2311-0-Token</desc></item></DIDL-Lite>";
 }
+
+// --- your own playlists, after signing in to Spotify once ---
+
+pub const SPOTIFY_PORT: i64 = 8899;
+
+// Where Spotify sends the browser back after sign-in; the person adds this to their app at developer.spotify.com.
+pub fn spotify_redirect() -> str uses Alloc
+  example spotify_redirect() == "http://127.0.0.1:8899/callback"
+{
+    return f"http://127.0.0.1:{SPOTIFY_PORT}/callback";
+}
+
+// The page that asks the person to let Noson read their playlists.
+pub fn spotify_sign_in_url(client_id: str, state: str) -> str uses Alloc
+  example spotify_sign_in_url("abc", "s1").starts_with("https://accounts.spotify.com/authorize?response_type=code&client_id=abc&")
+  example spotify_sign_in_url("abc", "s1").contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8899%2Fcallback")
+  example spotify_sign_in_url("abc", "s1").ends_with("&state=s1")
+{
+    let scopes = url_encode("playlist-read-private playlist-read-collaborative");
+    return f"https://accounts.spotify.com/authorize?response_type=code&client_id={url_encode(client_id)}&scope={scopes}&redirect_uri={url_encode(spotify_redirect())}&state={url_encode(state)}";
+}
+
+// The code in the browser's request back to Noson, if it is the answer to this sign-in; "" otherwise (a different
+// sign-in, a refusal, or the browser asking for something else, like its icon).
+pub fn sign_in_code(request: str, state: str) -> str uses Alloc
+  example sign_in_code("GET /callback?code=xyz&state=s1 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", "s1") == "xyz"
+  example sign_in_code("GET /callback?code=xyz&state=other HTTP/1.1\r\n\r\n", "s1") == ""
+  example sign_in_code("GET /callback?error=access_denied&state=s1 HTTP/1.1\r\n\r\n", "s1") == ""
+  example sign_in_code("GET /favicon.ico HTTP/1.1\r\n\r\n", "s1") == ""
+  example sign_in_code("", "s1") == ""
+{
+    if state.len == 0 { return ""; }
+    let path = http_path(request);
+    if not path.starts_with("/callback?") { return ""; }
+    let query = path[10..path.len];
+    if query_value(query, "state", "") != state { return ""; }
+    return query_value(query, "code", "");
+}
+
+// Whether the browser's request back is this sign-in's refusal ("Cancel" on Spotify's page).
+pub fn sign_in_refused(request: str, state: str) -> bool uses Alloc
+  example sign_in_refused("GET /callback?error=access_denied&state=s1 HTTP/1.1\r\n\r\n", "s1")
+  example sign_in_refused("GET /callback?code=x&state=s1 HTTP/1.1\r\n\r\n", "s1") == false
+{
+    let path = http_path(request);
+    if not path.starts_with("/callback?") { return false; }
+    let query = path[10..path.len];
+    return query_value(query, "state", "") == state and query_value(query, "error", "").len > 0;
+}
+
+pub struct SpotifyList { id: str, name: str, art: str, count: i64, owner: str, }
+
+// The playlists in one page of GET /me/playlists.
+pub fn spotify_lists(answer: str) -> List[SpotifyList] uses Alloc
+  example spotify_lists("{\"items\":[{\"id\":\"p1\",\"name\":\"Run\",\"images\":[{\"url\":\"https://i/1\"}],\"items\":{\"total\":12},\"owner\":{\"display_name\":\"Me\"}}]}")[0].count == 12
+  example spotify_lists("{\"items\":[{\"id\":\"p1\",\"name\":\"Run\",\"images\":null,\"tracks\":{\"total\":3},\"owner\":{\"display_name\":\"Me\"}}]}")[0].count == 3
+  example spotify_lists("{\"items\":[null,{\"id\":\"p2\",\"name\":\"B\"}]}").len == 1
+  example spotify_lists("oops").len == 0
+{
+    var out = list(SpotifyList);
+    for i in 0..json_len(answer, "items") {
+        let at = f"items.{i}";
+        let id = json_str(answer, f"{at}.id", "");
+        if id.len == 0 { continue; }
+        var count = json_i64(answer, f"{at}.items.total", -1);
+        if count < 0 { count = json_i64(answer, f"{at}.tracks.total", 0); }
+        out.push(SpotifyList { id: id, name: json_str(answer, f"{at}.name", ""), art: json_str(answer, f"{at}.images.0.url", ""),
+                               count: count, owner: json_str(answer, f"{at}.owner.display_name", ""), });
+    }
+    return out;
+}
+
+// A Spotify playlist as Sonos queues it, played through the household's own Spotify account on Sonos.
+pub fn spotify_list_uri(id: str) -> str uses Alloc
+  example spotify_list_uri("p1") == "x-rincon-cpcontainer:1006206cspotify%3aplaylist%3ap1"
+{
+    return f"x-rincon-cpcontainer:1006206cspotify%3aplaylist%3a{id}";
+}
+
+pub fn spotify_list_meta(id: str, name: str) -> str uses Alloc
+  example spotify_list_meta("p1", "A & B").contains("<dc:title>A &amp; B</dc:title>")
+  example spotify_list_meta("p1", "A").contains("id=\"1006206cspotify%3aplaylist%3ap1\"")
+{
+    return f"<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\"><item id=\"1006206cspotify%3aplaylist%3a{id}\" parentID=\"\" restricted=\"true\"><dc:title>{xml_escape(name)}</dc:title><upnp:class>object.container.playlistContainer</upnp:class><desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">SA_RINCON2311_X_#Svc2311-0-Token</desc></item></DIDL-Lite>";
+}

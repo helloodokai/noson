@@ -133,6 +133,13 @@
     <button class="close" id="library-close" aria-label="Back to now playing"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Now playing</button>
   </div>
   <div class="tiles" id="tiles"></div>
+  <div class="lib-spotify" id="lib-spotify" hidden>
+    <div class="library-sub">
+      <h3><svg class="icon" aria-hidden="true"><use href="#i-spotify"/></svg>Your Spotify playlists</h3>
+      <input type="search" id="spl-find" placeholder="Find a playlist" autocomplete="off" spellcheck="false" data-vow-nodrag>
+    </div>
+    <div class="tiles" id="spl-tiles"></div>
+  </div>
 </div>
 
 <div class="library saved" id="saved" data-vow-drag hidden>
@@ -326,14 +333,21 @@
     <p class="say small" id="map-background-said" hidden></p>
   </section>
   <section class="group-set">
-    <h3>Play songs on your speakers</h3>
-    <p class="say">To play a playlist or the mood map's picks on a speaker, Noson finds each song on Spotify. That needs a free Spotify developer key of your own: make an app at <a href="#" id="spotify-dash">developer.spotify.com</a> and paste its Client ID and secret here. Sonos plays them with the Spotify account it already has.</p>
+    <h3>Spotify</h3>
+    <p class="say">To play your Spotify playlists here, and the mood map's picks and Noson's playlists, Noson needs a free Spotify developer key of your own: make an app at <a href="#" id="spotify-dash">developer.spotify.com</a> and paste its Client ID and secret here. Sonos plays everything with the Spotify account it already has.</p>
+    <p class="say small" id="spotify-again" hidden>Paste your key again so Noson can sign you in to Spotify.</p>
     <div id="spotify-key-row" class="row" data-vow-nodrag>
       <input type="text" id="spotify-id" placeholder="Client ID" autocomplete="off" spellcheck="false">
       <input type="password" id="spotify-secret" placeholder="Client secret" autocomplete="off" spellcheck="false">
       <button class="pill" id="spotify-connect">Save</button>
     </div>
     <div id="spotify-keyed" class="row" data-vow-nodrag hidden><span class="ok">Spotify key ready</span><button class="pill" id="spotify-disconnect">Remove key</button></div>
+    <p class="say small" id="spotify-redirect" hidden>Then, once: in your app's settings at developer.spotify.com, add <code>http://127.0.0.1:8899/callback</code> as a Redirect URI, and sign in.</p>
+    <div id="spotify-account" class="row" data-vow-nodrag hidden>
+      <button class="pill" id="spotify-sign-in">Sign in to Spotify</button>
+      <button class="pill" id="spotify-sign-out" hidden>Sign out of Spotify</button>
+      <span class="say small" id="spotify-said"></span>
+    </div>
   </section>
   <section class="group-set">
     <h3>Songs open in</h3>

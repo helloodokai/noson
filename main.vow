@@ -282,13 +282,20 @@ pub fn spotify_connected() -> bool uses Secret {
     return has_secret("SPOTIFY_CLIENT_ID") and has_secret("SPOTIFY_CLIENT_SECRET");
 }
 
-pub fn connect_spotify(id: str, secret_text: str) -> bool uses Secret
+// The Client ID is kept in a plain file too: it is not secret (it is in every sign-in link) and the sign-in page needs it.
+fn spotify_id_file() -> str uses Env, Alloc { return f"{config_dir()}/spotify-id.txt"; }
+
+pub fn connect_spotify(id: str, secret_text: str) -> bool uses Env, Fs, Secret
   requires id.trim().len > 0 and secret_text.trim().len > 0
 {
+    make_dir(config_dir());
+    write_file(spotify_id_file(), id.trim());
     return keychain_set("SPOTIFY_CLIENT_ID", id.trim()) and keychain_set("SPOTIFY_CLIENT_SECRET", secret_text.trim());
 }
 
-pub fn disconnect_spotify() -> bool uses Secret {
+pub fn disconnect_spotify() -> bool uses Env, Fs, Secret {
+    keychain_delete("SPOTIFY_REFRESH");
+    remove_file(spotify_id_file());
     keychain_delete("SPOTIFY_CLIENT_ID");
     return keychain_delete("SPOTIFY_CLIENT_SECRET");
 }
@@ -303,6 +310,132 @@ fn spotify_token() -> str uses Secret, Net("accounts.spotify.com") timeout 8 {
                          "grant_type=client_credentials");
     if not r.ok { return ""; }
     return json_str(r.body, "access_token", "");
+}
+
+// --- your Spotify playlists: sign in once, then play any of them on Sonos ---
+
+// "nokey" (no developer key yet), "needid" (a key saved before Noson kept the Client ID; save it again),
+// "out" (key ready, not signed in) or "in".
+pub fn spotify_account() -> str uses Env, Fs(read), Secret {
+    if not spotify_connected() { return "nokey"; }
+    if try_read_file(spotify_id_file(), "").trim().len == 0 { return "needid"; }
+    if not has_secret("SPOTIFY_REFRESH") { return "out"; }
+    return "in";
+}
+
+// A sign-in under way: listener waits on this computer for Spotify to send the browser back.
+pub struct SignIn { listener: i64, state: str, error: str, }
+
+// Opens Spotify's sign-in page in the browser and starts listening, on this computer only, for its answer;
+// wait for it with spotify_sign_in_wait. error is "needid", or "port" if another program has the port.
+pub fn spotify_sign_in() -> SignIn uses Env, Fs(read), Proc, Rand, Net("127.0.0.1") {
+    let id = try_read_file(spotify_id_file(), "").trim();
+    if id.len == 0 { return SignIn { listener: -1, state: "", error: "needid", }; }
+    let listener = tcp_listen(SPOTIFY_PORT);
+    if listener < 0 { return SignIn { listener: -1, state: "", error: "port", }; }
+    let state = random_token(16);
+    open_link(spotify_sign_in_url(id, state));
+    return SignIn { listener: listener, state: state, error: "", };
+}
+
+fn signed_in_page(said: str) -> str uses Alloc {
+    return f"<!doctype html><meta charset=utf-8><title>Noson</title><body style=\"font:16px -apple-system,system-ui,sans-serif;padding:48px;background:#111;color:#eee\"><p>{xml_escape(said)}</p><p style=\"opacity:.6\">You can close this tab and go back to Noson.</p>";
+}
+
+// Called every second or so while signing in: "" while still waiting, then "in", "refused" or "failed".
+// It never waits itself: it knocks on its own door first, so the answers waiting are the browser's (if it has come
+// back) and then its own knock.
+pub fn spotify_sign_in_wait(listener: i64, state: str) -> str uses Env, Secret, Net("127.0.0.1", "accounts.spotify.com")
+  requires listener > 2 and state.len > 0
+{
+    let knock = tcp_connect("127.0.0.1", SPOTIFY_PORT);
+    if knock < 0 { sock_close(listener); return "failed"; }
+    sock_write(knock, "NOSON\n");
+    for i in 0..32 {
+        let c = tcp_accept(listener);
+        if c < 0 { sock_close(knock); return "failed"; }
+        let request = sock_read(c);
+        if request.starts_with("NOSON") { sock_close(c); sock_close(knock); return ""; }
+        let code = sign_in_code(request, state);
+        if code.len > 0 or sign_in_refused(request, state) {
+            var said = "Noson can't read your playlists. Try again from Settings.";
+            var result = "refused";
+            if code.len > 0 {
+                result = "failed";
+                if keep_spotify_code(code) { result = "in"; said = "Noson can now play your Spotify playlists."; }
+            }
+            http_reply_html(c, 200, signed_in_page(said));
+            sock_close(c); sock_close(knock); sock_close(listener);
+            return result;
+        }
+        http_reply(c, 404, "");
+        sock_close(c);
+    }
+    sock_close(knock);
+    return "";
+}
+
+// Gives up a sign-in: the browser's answer, if it ever comes, finds no one listening.
+pub fn spotify_sign_in_stop(listener: i64) -> bool uses Net requires listener > 2 {
+    sock_close(listener);
+    return true;
+}
+
+// Trades the sign-in's one-time code for a lasting refresh token, kept in the keychain.
+fn keep_spotify_code(code: str) -> bool uses Secret, Net("accounts.spotify.com") timeout 10 {
+    let id = secret("SPOTIFY_CLIENT_ID", "accounts.spotify.com");
+    let key = secret("SPOTIFY_CLIENT_SECRET", "accounts.spotify.com");
+    let r = http_request("POST", "https://accounts.spotify.com/api/token",
+                         list_of([f"Authorization: Basic {id}:{key}", "Content-Type: application/x-www-form-urlencoded"]),
+                         f"grant_type=authorization_code&code={url_encode(code)}&redirect_uri={url_encode(spotify_redirect())}");
+    let refresh = json_str(r.body, "refresh_token", "");
+    if not r.ok or refresh.len == 0 { return false; }
+    return keychain_set("SPOTIFY_REFRESH", refresh);
+}
+
+pub fn spotify_sign_out() -> bool uses Secret { return keychain_delete("SPOTIFY_REFRESH"); }
+
+// A short-lived token that acts as the signed-in person; "" if not signed in or Spotify says no.
+fn spotify_user_token() -> str uses Secret, Net("accounts.spotify.com") timeout 10 {
+    if not spotify_connected() or not has_secret("SPOTIFY_REFRESH") { return ""; }
+    let id = secret("SPOTIFY_CLIENT_ID", "accounts.spotify.com");
+    let key = secret("SPOTIFY_CLIENT_SECRET", "accounts.spotify.com");
+    let refresh = secret("SPOTIFY_REFRESH", "accounts.spotify.com");
+    let r = http_request("POST", "https://accounts.spotify.com/api/token",
+                         list_of([f"Authorization: Basic {id}:{key}", "Content-Type: application/x-www-form-urlencoded"]),
+                         f"grant_type=refresh_token&refresh_token={refresh}");
+    if not r.ok { return ""; }
+    let renewed = json_str(r.body, "refresh_token", "");
+    if renewed.len > 0 { keychain_set("SPOTIFY_REFRESH", renewed); }
+    return json_str(r.body, "access_token", "");
+}
+
+pub struct SpotifyLists { lists: List[SpotifyList], error: str, }
+
+// The signed-in person's playlists, theirs and the ones they follow, in Spotify's order (up to 200).
+pub fn spotify_playlists() -> SpotifyLists uses Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10 {
+    var out = list(SpotifyList);
+    let token = spotify_user_token();
+    if token.len == 0 { return SpotifyLists { lists: out, error: "signin", }; }
+    var url = "https://api.spotify.com/v1/me/playlists?limit=50";
+    var pages = 0;
+    while url.len > 0 and pages < 4 {
+        let r = http_request("GET", url, list_of([f"Authorization: Bearer {token}"]), "");
+        if not r.ok { return SpotifyLists { lists: out, error: f"spotify {r.status}", }; }
+        for l in spotify_lists(r.body) { out.push(l); }
+        url = json_str(r.body, "next", "");
+        if not url.starts_with("https://api.spotify.com/") { url = ""; }
+        pages += 1;
+    }
+    return SpotifyLists { lists: out, error: "", };
+}
+
+// Plays one of them on the group led by coordinator, through the household's Spotify account on Sonos.
+pub fn play_spotify_list(host: str, coordinator: str, id: str, name: str) -> bool
+  requires private_ip(host) and starts_with(coordinator, "RINCON_") and id.len > 0
+  uses Net
+{
+    return play_uri(host, coordinator, spotify_list_uri(id), spotify_list_meta(id, name));
 }
 
 pub struct Played { queued: i64, missing: i64, error: str, }
@@ -382,14 +515,18 @@ pub fn play_favorite(host: str, coordinator: str, index: i64) -> bool
 {
     let all = browse_favorites(host);
     if index >= all.len { return false; }
-    let f = all[index];
-    if needs_queue(f.uri) {
+    return play_uri(host, coordinator, all[index].uri, all[index].meta);
+}
+
+// Plays what uri names on the group: playlists and albums in place of its queue, stations and tracks directly.
+fn play_uri(host: str, coordinator: str, uri: str, meta: str) -> bool uses Net {
+    if needs_queue(uri) {
         send(host, Service.Transport, "RemoveAllTracksFromQueue", zero());
-        let add = f"{zero()}{arg("EnqueuedURI", f.uri)}{arg("EnqueuedURIMetaData", f.meta)}<DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued><EnqueueAsNext>0</EnqueueAsNext>";
+        let add = f"{zero()}{arg("EnqueuedURI", uri)}{arg("EnqueuedURIMetaData", meta)}<DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued><EnqueueAsNext>0</EnqueueAsNext>";
         if not send(host, Service.Transport, "AddURIToQueue", add) { return false; }
         send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f"x-rincon-queue:{coordinator}#0")}<CurrentURIMetaData></CurrentURIMetaData>");
     } else {
-        if not send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f.uri)}{arg("CurrentURIMetaData", f.meta)}") { return false; }
+        if not send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", uri)}{arg("CurrentURIMetaData", meta)}") { return false; }
     }
     return send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
 }
