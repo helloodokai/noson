@@ -74,7 +74,7 @@ fn card_object(text: str) -> str uses Alloc
 }
 
 fn card_score(n: i64) -> i64
-  ensures result >= 0 and result <= 10
+  ensures at least result >= 0 and result <= 10
   example card_score(-3) == 0
   example card_score(7) == 7
   example card_score(99) == 10
