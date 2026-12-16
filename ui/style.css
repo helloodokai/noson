@@ -679,3 +679,7 @@ input::selection, textarea::selection { background: color-mix(in srgb, var(--acc
 /* lists use the window: full width, with margins that grow on wide screens */
 @media (min-width: 901px) { .library { padding-left: clamp(48px, 7vw, 160px); padding-right: clamp(48px, 7vw, 160px); } }
 .days, .alarm-list, .stats { max-width: none; }
+/* The Mac window's title bar strip takes its own clicks (it moves the window), so nothing to press sits in it:
+   the runtime tells the page its height as --vow-titlebar (0 where there is none). */
+.top, .close { top: max(12px, calc(var(--vow-titlebar, 0px) + 2px)); }
+@media (max-width: 560px) { .top { top: max(8px, calc(var(--vow-titlebar, 0px) + 2px)); } }

@@ -53,6 +53,23 @@ build_here() {
   fi
 }
 
+# Stops a running Noson and waits until it has gone, so the new copy opens as a fresh app (opening it while
+# the old one is still closing would only bring back the old one). Asks nicely first, so the window's place is
+# kept; after five seconds it insists.
+stop_running() {
+  quit_nicely="$1"
+  pgrep -x Noson >/dev/null 2>&1 || return 1
+  [ -n "$quit_nicely" ] && sh -c "$quit_nicely" >/dev/null 2>&1
+  i=0
+  while pgrep -x Noson >/dev/null 2>&1; do
+    i=$((i + 1))
+    [ "$i" -eq 25 ] && pkill -x Noson 2>/dev/null
+    [ "$i" -gt 50 ] && break
+    sleep 0.2
+  done
+  return 0
+}
+
 install_mac() {
   if [ "$ARCH" = arm64 ]; then
     say "Downloading Noson for macOS..."
@@ -63,7 +80,7 @@ install_mac() {
   fi
   dest="/Applications"
   [ -w "$dest" ] || { dest="$HOME/Applications"; mkdir -p "$dest"; }
-  osascript -e 'tell application "Noson" to quit' >/dev/null 2>&1 || true
+  stop_running "osascript -e 'tell application \"Noson\" to quit'" || true
   rm -rf "$dest/Noson.app"
   mv "$TMP/Noson.app" "$dest/Noson.app"
   xattr -dr com.apple.quarantine "$dest/Noson.app" 2>/dev/null || true
@@ -82,6 +99,8 @@ install_linux() {
   fi
   home="${XDG_DATA_HOME:-$HOME/.local/share}"
   dest="$home/noson"
+  was_running=""
+  stop_running "pkill -TERM -x Noson" && was_running=yes
   rm -rf "$dest"; mkdir -p "$home"
   mv "$TMP/Noson" "$dest"
   mkdir -p "$HOME/.local/bin" "$home/applications"
@@ -98,6 +117,7 @@ Categories=AudioVideo;Audio;Player;
 EOF
   move_old_data
   say "Installed $dest. Start it from your apps menu, or run: noson"
+  [ -n "$was_running" ] && nohup "$dest/Noson" >/dev/null 2>&1 &
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) say "(add ~/.local/bin to your PATH to run noson from a terminal)";; esac
 }
 
