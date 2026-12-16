@@ -17,6 +17,7 @@ import "card";
 import "facts";
 import "stats";
 import "taste";
+import "habits";
 import "spotify";
 import "moodmap";
 import "musicbrainz";
@@ -751,6 +752,44 @@ pub fn week_note_start(again: bool) -> NotesStart uses Env, Fs, Secret, Model, C
     if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
     let chat = chat_think(chat_model(chat_new(week_system()), model_spec(s)), false);
     return NotesStart { stream: chat_stream(chat_add(chat, "user", week_prompt(w))), cached: "", error: "", by: written_by(s, false), };
+}
+
+// --- room habits: how loud and what each room usually plays at each part of the day ---
+
+fn levels_file() -> str uses Env, Alloc { return f"{config_dir()}/levels.csv"; }
+
+// Notes a room's volume as a song starts there (the page calls it with each new play).
+pub fn note_level(at: str, room: str, volume: i64) -> bool uses Env, Fs
+  requires room.len > 0 and volume >= 0 and volume <= 100
+{
+    make_dir(config_dir());
+    if not file_exists(levels_file()) { write_file(levels_file(), "at,room,volume\n"); }
+    append_file(levels_file(), f"{level_line(Level { at: at, room: room, volume: volume, })}\n");
+    return true;
+}
+
+// Each room's habit at this time of day: rooms as "Den + Office", at the page's local time.
+pub fn room_habits(rooms: str, at: str) -> List[Habit] uses Env, Fs(read) {
+    let all = plays();
+    let levels = levels_from_csv(try_read_file(levels_file(), ""));
+    let part = day_part(at);
+    var cards = map(str, str);
+    var i = all.len - 1;
+    var looked = 0;
+    while i >= 0 and looked < 600 {
+        let p = all[i];
+        let key = f"{p.title}\n{p.artist}";
+        if p.title.len > 0 and not cards.has(key) {
+            cards.set(key, kept_card(p.title, p.artist));
+            looked += 1;
+        }
+        i -= 1;
+    }
+    var out = list(Habit);
+    for r in rooms.split(" + ") {
+        if r.trim().len > 0 { out.push(habit_of(r.trim(), part, all, levels, cards)); }
+    }
+    return out;
 }
 
 // --- your taste: a short profile in your own words, written by the model and yours to edit ---

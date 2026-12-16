@@ -19,7 +19,12 @@ function heardFrom(h) {
     if (logged.get(g.id) === key) continue;
     logged.set(g.id, key);
     vow.heard(stamp(), t.title, t.artist, albumOf(t), t.source, rooms)
-      .then(isNew => { if (isNew && !$("heard").hidden) loadHeard(); })
+      .then(isNew => {
+        if (!isNew) return;
+        const at = stamp();
+        for (const r of g.rooms) vow.note_level(at, r.name, r.volume).catch(() => {});
+        if (!$("heard").hidden) loadHeard();
+      })
       .catch(() => {});
   }
   followNotes();

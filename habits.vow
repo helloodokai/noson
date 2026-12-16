@@ -1,0 +1,124 @@
+import "heard";
+import "stats";
+import "taste";
+
+// Room habits: how loud each room usually plays, and what, at each part of the day, from the heard log, a log of
+// room volumes and the songs' sound cards. Pure: main.vow hands it the lists.
+
+// A room's volume when a song started there.
+pub struct Level { at: str, room: str, volume: i64, }
+
+pub fn level_line(l: Level) -> str uses Alloc
+  example level_line(Level { at: "2026-12-15 19:00", room: "Den", volume: 30, }) == "2026-12-15 19:00,Den,30"
+{
+    return f"{l.at},{l.room.replace(",", " ")},{l.volume}";
+}
+
+pub fn levels_from_csv(text: str) -> List[Level] uses Alloc
+  example levels_from_csv("at,room,volume\n2026-12-15 19:00,Den,30\n")[0].volume == 30
+  example levels_from_csv("at,room,volume\nbad\n").len == 0
+{
+    var out = list(Level);
+    for line in text.lines() {
+        let f = line.split(",");
+        if f.len == 3 and is_i64(f[2].trim()) {
+            out.push(Level { at: f[0], room: f[1], volume: parse_i64(f[2].trim(), 0), });
+        }
+    }
+    return out;
+}
+
+// What a room is usually like at one part of the day. volume, energy and brightness are -1 when unknown.
+pub struct Habit {
+    room: str, part: str,
+    plays: i64,
+    volume: i64,               // the middle of its volumes then
+    genres: List[Count], moods: List[Count],
+    energy: i64, brightness: i64,   // the cards' averages, 0 to 10
+}
+
+// The middle value; -1 for none.
+pub fn middle(xs: List[i64]) -> i64 uses Alloc
+  example middle(list_of([30, 10, 20])) == 20
+  example middle(list_of([10, 20])) == 20
+  example middle(list(i64)) == -1
+{
+    if xs.len == 0 { return -1; }
+    var s = list(i64);
+    for x in xs { s.push(x); }
+    s.sort();
+    return s[s.len / 2];
+}
+
+fn in_room(rooms: str, room: str) -> bool uses Alloc {
+    for r in rooms.split(" + ") {
+        if r.trim() == room { return true; }
+    }
+    return false;
+}
+
+// The habit of room at part ("morning", "afternoon", "evening" or "night"); cards are sound cards by
+// "title\nartist".
+pub fn habit_of(room: str, part: str, all: List[Play], levels: List[Level], cards: Map[str, str]) -> Habit uses Alloc
+  example habit_example().plays == 2
+  example habit_example().volume == 34
+  example habit_example().genres[0].name == "jazz"
+  example habit_example().energy == 4
+  example habit_example().brightness == -1
+{
+    var vols = list(i64);
+    for l in levels {
+        if l.room == room and day_part(l.at) == part { vols.push(l.volume); }
+    }
+    var plays = 0;
+    var genres = list(str);
+    var moods = list(str);
+    var energy = 0;
+    var bright = 0;
+    var lit = 0;
+    var carded = 0;
+    for p in all {
+        if in_room(p.rooms, room) and day_part(p.at) == part and not is_programme(p.title, p.artist, p.source) {
+            plays += 1;
+            let card = cards.get_or(f"{p.title}\n{p.artist}", "");
+            if card.len > 0 {
+                carded += 1;
+                genres.push(json_str(card, "genre", "").to_lower());
+                var i = 0;
+                while i < json_len(card, "moods") and i < 3 {
+                    moods.push(json_str(card, f"moods.{i}", "").to_lower());
+                    i += 1;
+                }
+                energy += json_i64(card, "scores.energy", 5);
+                let b = json_i64(card, "scores.brightness", -1);
+                if b >= 0 { bright += b; lit += 1; }
+            }
+        }
+    }
+    var e = -1;
+    if carded > 0 { e = (energy * 10 / carded + 5) / 10; }
+    var b = -1;
+    if lit > 0 { b = (bright * 10 / lit + 5) / 10; }
+    return Habit { room: room, part: part, plays: plays, volume: middle(vols),
+                   genres: top_counts(stats_tally(genres), 3), moods: top_counts(stats_tally(moods), 3), energy: e, brightness: b, };
+}
+
+fn habit_example() -> Habit uses Alloc {
+    var cards = map(str, str);
+    cards.set("Go\nPSB", "{\"genre\": \"Jazz\", \"moods\": [\"mellow\"], \"scores\": {\"energy\": 4}}");
+    let all = plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 19:00,Go,PSB,,,Den + Office\n2026-12-14 20:00,Yes,Blur,,,Den\n2026-12-15 08:00,Go,PSB,,,Den\n");
+    let levels = levels_from_csv("at,room,volume\n2026-12-15 19:00,Den,30\n2026-12-14 20:00,Den,34\n2026-12-15 08:00,Den,10\n2026-12-14 21:00,Office,50\n");
+    return habit_of("Den", "evening", all, levels, cards);
+}
+
+// The habits as lines for a model: "Den, evening: 12 songs, usually volume 30, mostly jazz (5), moods mellow (4), energy 4".
+pub fn habit_text(h: Habit) -> str uses Alloc
+  example habit_text(habit_example()) == "Den, evening: 2 songs, usually volume 34, mostly jazz (1), moods mellow (1), energy 4"
+{
+    var s = f"{h.room}, {h.part}: {h.plays} songs";
+    if h.volume >= 0 { s = f"{s}, usually volume {h.volume}"; }
+    if h.genres.len > 0 { s = f"{s}, mostly {count_line(h.genres)}"; }
+    if h.moods.len > 0 { s = f"{s}, moods {count_line(h.moods)}"; }
+    if h.energy >= 0 { s = f"{s}, energy {h.energy}"; }
+    return s;
+}
