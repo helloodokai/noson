@@ -719,6 +719,46 @@ pub fn history(query: str, limit: i64) -> List[Play] uses Env, Fs(read)
 // What you have listened to, from the heard log.
 pub fn listening_stats() -> Stats uses Env, Fs(read), Clock { return stats_of(collapse_repeats(plays()), today_utc()); }
 
+// The last seven days, with each song's sound card where it has one.
+pub fn listening_week() -> Week uses Env, Fs(read), Clock {
+    let all = collapse_repeats(plays());
+    let start = date_add_days(today_utc(), -6);
+    var cards = map(str, str);
+    for p in all {
+        if p.title.len > 0 and p.at.len >= 10 and p.at[0..10] >= start {
+            let key = f"{p.title}\n{p.artist}";
+            if not cards.has(key) {
+                let c = kept_card(p.title, p.artist);
+                if c.len > 0 { cards.set(key, c); }
+            }
+        }
+    }
+    return week_stats(all, cards, today_utc());
+}
+
+fn week_note_file() -> str uses Env, Alloc, Clock { return f"{cache_dir()}/week-note-{today_utc()}.txt"; }
+
+// The model's note on the last seven days: today's kept note in cached, else a stream to read (keep it with
+// keep_week_note). "few" in error with too little listening to say anything; "connect" or "model" without a model.
+pub fn week_note_start(again: bool) -> NotesStart uses Env, Fs, Secret, Model, Clock {
+    let kept = try_read_file(week_note_file(), "");
+    if kept.len > 0 and not again { return NotesStart { stream: 0, cached: kept, error: "", by: "", }; }
+    let w = listening_week();
+    if w.plays < 5 { return NotesStart { stream: 0, cached: "", error: "few", by: "", }; }
+    let s = ai_settings();
+    if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
+    if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
+    let chat = chat_think(chat_model(chat_new(week_system()), model_spec(s)), false);
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", week_prompt(w))), cached: "", error: "", by: written_by(s, false), };
+}
+
+pub fn keep_week_note(text: str) -> bool uses Env, Fs, Clock {
+    if text.trim().len == 0 { return false; }
+    make_dir(cache_dir());
+    write_file(week_note_file(), text.trim());
+    return true;
+}
+
 // Takes one play out of the log.
 pub fn forget_play(at: str, title: str, rooms: str) -> bool uses Env, Fs {
     make_dir(config_dir());

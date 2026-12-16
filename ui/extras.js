@@ -43,12 +43,80 @@ async function renderStats() {
   const day = d => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
   const hour = h => `${String(h).padStart(2, "0")}:00`;
   body.append(
+    weekBlock(await vow.listening_week().catch(() => null)),
     bars(s.days.map(d => d.n), s.days.map(d => day(d.name)), "The last two weeks"),
     bars(s.hours, s.hours.map((_, h) => hour(h)), "Through the day"),
     ranking("Artists", s.top_artists),
     ranking("Songs", s.top_songs),
     ranking("Rooms", s.rooms),
     ranking("From", s.sources));
+}
+
+// The last seven days: the model's note on them, then what stood out. Genres, moods and energy come from the
+// songs' sound cards, so they fill in as the mood map places songs.
+let weekStream = 0;
+function weekBlock(w) {
+  const wrap = el("section", "stat-block week");
+  wrap.append(el("h3", "", "This week"));
+  if (!w || !w.plays) { wrap.append(el("p", "say", "Nothing heard in the last seven days.")); return wrap; }
+  const note = el("p", "week-note");
+  const again = el("button", "week-again", "Write it again");
+  again.hidden = true;
+  again.onclick = () => weekNote(note, again, true);
+  wrap.append(note, again);
+  weekNote(note, again, false);
+  const facts = [`${w.plays} songs by ${w.artists} artists`];
+  if (w.energy >= 0) facts.push(`energy ${w.energy} out of 10`);
+  if (w.late) facts.push(`${w.late} after 10pm`);
+  wrap.append(el("p", "week-facts", facts.join(" · ")));
+  if (w.new_artists.length) {
+    const fresh = el("div", "week-tags");
+    fresh.append(el("span", "week-label", "New to you"), ...w.new_artists.map(a => el("span", "tag", a)));
+    wrap.append(fresh);
+  }
+  const words = (label, cs) => {
+    if (!cs.length) return;
+    const row = el("div", "week-tags");
+    row.append(el("span", "week-label", label), ...cs.map(c => { const t = el("span", "tag", c.name); t.dataset.tip = `${c.n} ${c.n === 1 ? "song" : "songs"}`; return t; }));
+    wrap.append(row);
+  };
+  words("Genres", w.genres);
+  words("Moods", w.moods);
+  if (w.carded < w.plays) wrap.append(el("p", "say small", `Genres and moods come from ${w.carded} of these songs: the rest are not on the mood map yet.`));
+  return wrap;
+}
+
+async function weekNote(note, again, fresh) {
+  if (weekStream) vow.stream_stop(weekStream).catch(() => {});
+  weekStream = 0;
+  again.hidden = true;
+  note.classList.add("writing");
+  note.textContent = "Writing a note on your week…";
+  const s = await vow.week_note_start(fresh).catch(e => ({ stream: 0, cached: "", error: String(e.message || e) }));
+  if (s.cached) { note.classList.remove("writing"); note.textContent = s.cached; again.hidden = false; return; }
+  if (!s.stream) {
+    note.classList.remove("writing");
+    if (s.error === "few") note.textContent = "A few more songs and there will be a note on your week here.";
+    else if (s.error === "connect" || s.error === "model") note.textContent = "Choose a model in Settings and a note on your week will be written here.";
+    else note.textContent = "The note on your week could not be written just now.";
+    return;
+  }
+  const id = weekStream = s.stream;
+  let text = "";
+  for (;;) {
+    if (id !== weekStream || $("stats").hidden) { vow.stream_stop(id).catch(() => {}); return; }
+    const p = await vow.stream_poll(id).catch(e => ({ text: "", done: true, error: String(e.message || e) }));
+    text += p.text;
+    if (text) { note.classList.remove("writing"); note.textContent = text; }
+    if (p.done) {
+      weekStream = 0;
+      if (p.error || !text.trim()) { note.textContent = "The note on your week could not be written just now."; again.hidden = false; return; }
+      await vow.keep_week_note(text);
+      again.hidden = false;
+      return;
+    }
+    await wait(250);
+  }
 }
 
 $("stats-open").onclick = () => { openOverlay("stats"); renderStats(); };

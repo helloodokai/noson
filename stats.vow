@@ -104,3 +104,123 @@ pub fn stats_of(all: List[Play], today: str) -> Stats uses Alloc
                    top_artists: top_counts(a, 5), top_songs: top_counts(s, 5),
                    rooms: top_counts(stats_tally(rooms), 6), sources: top_counts(stats_tally(sources), 4), };
 }
+
+// --- the last seven days, with what the sound cards say about them ---
+
+pub struct Week {
+    start: str,                 // the first of the seven days
+    plays: i64, artists: i64,
+    new_artists: List[str],     // artists first heard in these seven days, most played first
+    genres: List[Count], moods: List[Count],
+    energy: i64,                // the cards' average energy, 0 to 10 (-1 when no song has a card)
+    carded: i64,                // how many of the week's songs have a card
+    top_artists: List[Count], rooms: List[Count], sources: List[Count],
+    late: i64,                  // plays from 22:00 to 05:59
+}
+
+// The card of each song, by "title\nartist"; songs without one are left out.
+pub fn week_stats(all: List[Play], cards: Map[str, str], today: str) -> Week uses Alloc
+  example week_stats(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-01 08:00,Old,Blur,,,Den\n2026-12-15 08:10,Go,PSB,,,Den\n2026-12-15 23:40,Yes,Blur,,,Den\n"), map(str, str), "2026-12-15").plays == 2
+  example week_stats(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-01 08:00,Old,Blur,,,Den\n2026-12-15 08:10,Go,PSB,,,Den\n2026-12-15 23:40,Yes,Blur,,,Den\n"), map(str, str), "2026-12-15").new_artists[0] == "PSB"
+  example week_stats(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-01 08:00,Old,Blur,,,Den\n2026-12-15 08:10,Go,PSB,,,Den\n2026-12-15 23:40,Yes,Blur,,,Den\n"), map(str, str), "2026-12-15").new_artists.len == 1
+  example week_stats(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 23:40,Yes,Blur,,,Den\n"), map(str, str), "2026-12-15").late == 1
+  example week_stats(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 23:40,Yes,Blur,,,Den\n"), map(str, str), "2026-12-15").energy == -1
+  example week_cards_example().genres[0].name == "jazz"
+  example week_cards_example().energy == 6
+  example week_cards_example().moods[0].name == "mellow"
+{
+    let start = date_add_days(today, -6);
+    var before = map(str, i64);
+    var artists = list(str);
+    var rooms = list(str);
+    var sources = list(str);
+    var genres = list(str);
+    var moods = list(str);
+    var energy = 0;
+    var carded = 0;
+    var late = 0;
+    var plays = 0;
+    for p in all {
+      if not is_programme(p.title, p.artist, p.source) and p.at.len >= 10 {
+        let d = p.at[0..10];
+        if d < start { before.set(p.artist, 1); }
+        if d >= start and d <= today {
+            plays += 1;
+            artists.push(p.artist);
+            sources.push(p.source);
+            for r in play_rooms(p.rooms) { rooms.push(r); }
+            if p.at.len >= 13 {
+                let h = parse_i64(p.at[11..13], 12);
+                if h >= 22 or h < 6 { late += 1; }
+            }
+            let card = cards.get_or(f"{p.title}\n{p.artist}", "");
+            if card.len > 0 {
+                carded += 1;
+                genres.push(json_str(card, "genre", "").to_lower());
+                var i = 0;
+                while i < json_len(card, "moods") {
+                    moods.push(json_str(card, f"moods.{i}", "").to_lower());
+                    i += 1;
+                }
+                energy += json_i64(card, "scores.energy", 5);
+            }
+        }
+      }
+    }
+    let by_artist = stats_tally(artists);
+    var fresh = list(str);
+    for c in top_counts(by_artist, 1000) {
+        if not before.has(c.name) and fresh.len < 8 { fresh.push(c.name); }
+    }
+    var n_artists = 0;
+    for k in by_artist { n_artists += 1; }
+    var avg = -1;
+    if carded > 0 { avg = (energy * 10 / carded + 5) / 10; }
+    return Week { start: start, plays: plays, artists: n_artists, new_artists: fresh,
+                  genres: top_counts(stats_tally(genres), 5), moods: top_counts(stats_tally(moods), 6),
+                  energy: avg, carded: carded, top_artists: top_counts(by_artist, 5),
+                  rooms: top_counts(stats_tally(rooms), 4), sources: top_counts(stats_tally(sources), 3), late: late, };
+}
+
+fn week_cards_example() -> Week uses Alloc {
+    var cards = map(str, str);
+    cards.set("Go\nPSB", "{\"genre\": \"Jazz\", \"moods\": [\"mellow\", \"warm\"], \"scores\": {\"energy\": 5}}");
+    cards.set("Yes\nBlur", "{\"genre\": \"jazz\", \"moods\": [\"mellow\"], \"scores\": {\"energy\": 6}}");
+    return week_stats(plays_from_csv("at,title,artist,album,source,rooms\n2026-12-15 08:10,Go,PSB,,,Den\n2026-12-15 23:40,Yes,Blur,,,Den\n"), cards, "2026-12-15");
+}
+
+// Texts joined by commas; "none" for no texts.
+fn comma_list(xs: List[str]) -> str uses Alloc
+  example comma_list(list_of(["a", "b"])) == "a, b"
+  example comma_list(list(str)) == "none"
+{
+    if xs.len == 0 { return "none"; }
+    var out = xs[0];
+    var i = 1;
+    while i < xs.len { out = f"{out}, {xs[i]}"; i += 1; }
+    return out;
+}
+
+fn count_line(cs: List[Count]) -> str uses Alloc
+  example count_line(list_of([Count { name: "jazz", n: 3, }, Count { name: "rock", n: 1, }])) == "jazz (3), rock (1)"
+  example count_line(list(Count)) == "none"
+{
+    var parts = list(str);
+    for c in cs { parts.push(f"{c.name} ({c.n})"); }
+    return comma_list(parts);
+}
+
+pub fn week_system() -> str {
+    return "You write a short, warm note to a listener about their week of listening, from the counts you are given. Two to four sentences of plain British English, no lists, no headings, no emojis. Say what stands out: a lean in mood or genre, when and where they listened, artists new to them. Use only the facts given; never invent a song, artist or number.";
+}
+
+// The week's facts for the model.
+pub fn week_prompt(w: Week) -> str uses Alloc
+  example week_prompt(week_cards_example()).contains("Genres: jazz (2)")
+  example week_prompt(week_cards_example()).contains("Average energy out of 10: 6")
+{
+    var energy = "unknown";
+    if w.energy >= 0 { energy = f"{w.energy}"; }
+    let fresh = comma_list(w.new_artists);
+    return f"My listening over the seven days from {w.start}:\nSongs played: {w.plays}, by {w.artists} artists.\nMost played artists: {count_line(w.top_artists)}\nArtists new to me this week: {fresh}\nGenres: {count_line(w.genres)}\nMoods: {count_line(w.moods)}\nAverage energy out of 10: {energy}\nSongs with a sound card: {w.carded} of {w.plays}\nPlayed late at night (22:00 to 06:00): {w.late}\nRooms: {count_line(w.rooms)}\nFrom: {count_line(w.sources)}\n\nWrite my note.";
+}
