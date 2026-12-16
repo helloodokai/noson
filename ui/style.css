@@ -765,3 +765,10 @@ select:disabled { opacity: .35; }
 .even svg.icon { width: 13px; height: 13px; }
 .even:hover { color: rgb(var(--on)); background: rgba(var(--on), .1); }
 .rooms .even { justify-self: start; margin: 2px 0 4px 2px; }
+
+/* each room's kind of speaker, beside its name */
+.room .name, .rname { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.room .name > span, .rname > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+svg.kind { flex: none; width: 14px; height: 14px; stroke-width: 1.7; opacity: .7; }
+.rname svg.kind { width: 17px; height: 17px; }
+svg.kind.unknown { opacity: .25; }

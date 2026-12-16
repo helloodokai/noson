@@ -310,7 +310,9 @@ function roomTile(r, g) {
   const tile = el("div", "room" + (r.muted ? " muted" : ""));
   tile.dataset.room = r.id;
   tile.style.setProperty("--vol", `${r.volume}%`);
-  tile.append(el("div", "name", r.name));
+  const name = el("div", "name");
+  name.append(kindIcon(r), el("span", "", r.name));
+  tile.append(name);
   const row = el("div", "row");
   row.append(el("span", "vol", String(r.volume)));
   const mute = el("button", "mute", r.muted ? "Muted" : "Mute");
@@ -348,6 +350,22 @@ function groupHead(g) {
   head.title = `${g.rooms.map(r => r.name).join(", ")}: ${what}`;
   head.onclick = () => { focus = g.id; render(); };
   return head;
+}
+
+// What each room's speaker is (its model, and the kind that picks its icon), asked once per room this session
+const speakers = new Map();
+function kindIcon(r) {
+  const known = speakers.get(r.id);
+  if (!known) {
+    speakers.set(r.id, { model: "", kind: "" });
+    vow.speaker(r.host).then(s => { if (s.kind) { speakers.set(r.id, s); roomsDrawn = ""; render(); } else speakers.delete(r.id); }).catch(() => speakers.delete(r.id));
+  }
+  const s = speakers.get(r.id);
+  const i = svgIcon(`#i-kind-${s.kind || "speaker"}`);
+  i.classList.add("kind");
+  if (!s.kind) i.classList.add("unknown");
+  if (s.model) i.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), { textContent: s.model }));
+  return i;
 }
 
 // An icon from the page's set, as an element
@@ -408,7 +426,9 @@ let roomsDrawn = "";
 function roomRow(r, g) {
   const row = el("div", "rrow" + (r.muted ? " muted" : ""));
   row.dataset.room = r.id;
-  row.append(el("span", "rname", r.name));
+  const name = el("span", "rname");
+  name.append(kindIcon(r), el("span", "", r.name));
+  row.append(name);
   const vol = el("input");
   vol.type = "range"; vol.min = 0; vol.max = 100; vol.value = r.volume;
   vol.setAttribute("aria-label", `${r.name} volume`);

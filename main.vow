@@ -376,6 +376,18 @@ pub fn play_favorite(host: str, coordinator: str, index: i64) -> bool
     return send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
 }
 
+// --- what each speaker is ---
+
+// The speaker at host: its model as Sonos names it ("Move", "Playbar") and its kind, for its icon. Empty when it
+// does not answer; the page asks once per room.
+pub struct Speaker { model: str, kind: str, }
+pub fn speaker(host: str) -> Speaker requires private_ip(host) uses Net timeout 3 {
+    let r = http_request("GET", f"http://{host}:1400/xml/device_description.xml", list(str), "");
+    if not r.ok { return Speaker { model: "", kind: "", }; }
+    let model = xml_unescape(tag_text(r.body, "displayName"));
+    return Speaker { model: model, kind: speaker_kind(model), };
+}
+
 // --- the queue (Up Next) ---
 
 fn soap_answer(host: str, s: Service, action: str, args: str) -> str uses Net timeout 3 {

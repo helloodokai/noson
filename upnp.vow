@@ -414,6 +414,29 @@ pub fn parse_favorites(response: str, host: str) -> List[Favorite]
     return out;
 }
 
+// --- what kind of speaker a room is ---
+
+// The kind of speaker a model name is, for its icon: portable, soundbar, amp, sub, large or speaker.
+pub fn speaker_kind(model: str) -> str uses Alloc
+  example speaker_kind("Move") == "portable"
+  example speaker_kind("Roam 2") == "portable"
+  example speaker_kind("Playbar") == "soundbar"
+  example speaker_kind("Arc Ultra") == "soundbar"
+  example speaker_kind("Connect:Amp") == "amp"
+  example speaker_kind("Sub Mini") == "sub"
+  example speaker_kind("Era 300") == "large"
+  example speaker_kind("Play:3") == "speaker"
+  example speaker_kind("") == "speaker"
+{
+    let m = to_lower(model);
+    if m.contains("move") or m.contains("roam") { return "portable"; }
+    if m.contains("bar") or m.contains("base") or m.contains("beam") or m.contains("arc") or m.contains("ray") { return "soundbar"; }
+    if m.contains("amp") or m.contains("port") or m.contains("connect") { return "amp"; }
+    if m.contains("sub") { return "sub"; }
+    if m.contains("five") or m.contains("play:5") or m.contains("era 300") { return "large"; }
+    return "speaker";
+}
+
 // --- the queue (Up Next) ---
 
 // The tracks in a Browse answer for the queue (Q:0), in order.
