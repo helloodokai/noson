@@ -661,7 +661,7 @@ function renderSaved() {
     read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
     const drop = el("button", "drop", "Remove");
     drop.onclick = () => act(vow.remove_song(i).then(l => { savedSongs = l; render(); }));
-    row.append(what, where, serviceLinks(x), read, drop);
+    row.append(what, where, likeButton(x), serviceLinks(x), read, drop);
     out.push(row);
   });
   $("days").replaceChildren(...out);
@@ -710,40 +710,88 @@ function dislikeSong() {
   render();
 }
 
-// The heart: the song in Liked Songs on Spotify, shown once signed in. Each song is asked about once; pressed,
-// it goes in or comes out.
+// The heart: the song in Liked Songs on Spotify, shown once signed in, beside what is playing and on the saved
+// and heard rows. Each song is asked about once, two at a time (what is playing first); pressed, it goes in or out.
 const spotifyLikes = new Map();   // "title\nartist" -> {id, liked} or {error}; a promise while asking
+const likeKey = t => `${t.title}\n${t.artist}`;
+const likeQueue = [];
+let likesAsking = 0;
+
+function askLike(t, first) {
+  const k = likeKey(t);
+  if (spotifyLikes.has(k)) return;
+  spotifyLikes.set(k, new Promise(done => (first ? likeQueue.unshift : likeQueue.push).call(likeQueue, { t, done })));
+  askLikes();
+}
+function askLikes() {
+  while (likesAsking < 2 && likeQueue.length) {
+    const { t, done } = likeQueue.shift();
+    likesAsking++;
+    vow.spotify_liked(t.title, t.artist).catch(() => ({ error: "failed" })).then(r => {
+      likesAsking--;
+      spotifyLikes.set(likeKey(t), r);
+      done(r);
+      paintLikes(likeKey(t));
+      askLikes();
+    });
+  }
+}
+
+// One heart as the song's state stands; key is the shortcut, shown on the big one only.
+function paintLike(b, s, key) {
+  const asked = s && !(s instanceof Promise);
+  const on = Boolean(asked && s.liked);
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", String(on));
+  b.disabled = Boolean(asked && s.id === "");
+  b.dataset.tip = !asked ? `Liked Songs${key}`
+    : s.error === "again" || s.error === "signin" ? "Sign in to Spotify again in Settings to use Liked Songs"
+    : s.error ? "Couldn't reach Spotify"
+    : s.id === "" ? "Not on Spotify"
+    : on ? `In Liked Songs (again to take out)${key}` : `Add to Liked Songs${key}`;
+}
+function paintLikes(k) {
+  for (const b of document.querySelectorAll(".like-act")) if (b.dataset.like === k) paintLike(b, spotifyLikes.get(k), "");
+  const g = current();
+  if (g && likeKey(g.track) === k) showLike(g.track);
+}
+
 function showLike(t) {
   const b = $("like");
   b.hidden = !t.title || spotifyAccount !== "in";
   if (b.hidden) return;
-  const k = `${t.title}\n${t.artist}`, s = spotifyLikes.get(k);
-  if (!s) {
-    spotifyLikes.set(k, vow.spotify_liked(t.title, t.artist).catch(() => ({ error: "failed" }))
-      .then(r => { spotifyLikes.set(k, r); render(); }));
-  }
-  const on = Boolean(s && s.liked);
-  b.classList.toggle("on", on);
-  b.setAttribute("aria-pressed", String(on));
-  b.disabled = Boolean(s && s.id === "");
-  b.dataset.tip = !s || s instanceof Promise ? "Liked Songs  L"
-    : s.error === "again" || s.error === "signin" ? "Sign in to Spotify again in Settings to use Liked Songs"
-    : s.error ? "Couldn't reach Spotify"
-    : s.id === "" ? "Not on Spotify"
-    : on ? "In Liked Songs (again to take out)  L" : "Add to Liked Songs  L";
+  askLike(t, true);
+  paintLike(b, spotifyLikes.get(likeKey(t)), "  L");
 }
 
-async function likeSong() {
-  const g = current();
-  if (!g || !g.track.title || $("like").hidden) return;
-  const k = `${g.track.title}\n${g.track.artist}`, s = spotifyLikes.get(k);
+// A row's heart; it asks about its song once it scrolls into view.
+function likeButton(t) {
+  const b = el("button", "service like-act");
+  b.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>`;
+  b.setAttribute("aria-label", `“${t.title}” in Liked Songs on Spotify`);
+  b.dataset.like = likeKey(t);
+  b.hidden = spotifyAccount !== "in" || !t.title;
+  paintLike(b, spotifyLikes.get(b.dataset.like), "");
+  b.onclick = e => { e.stopPropagation(); toggleLike(t, b); };
+  b.load = () => askLike(t, false);
+  if (!b.hidden && !spotifyLikes.has(b.dataset.like)) seen.observe(b);
+  return b;
+}
+
+async function toggleLike(t, b) {
+  const k = likeKey(t), s = spotifyLikes.get(k);
   if (!s || s instanceof Promise || !s.id) return;
   const on = !s.liked;
   spotifyLikes.set(k, { id: s.id, liked: on });
-  if (on) chosen($("like"));
-  render();
+  if (on) chosen(b);
+  paintLikes(k);
   const r = await vow.set_spotify_like(s.id, on).catch(() => "failed");
-  if (r) { spotifyLikes.set(k, r === "again" || r === "signin" ? { error: r } : { id: s.id, liked: s.liked }); render(); }
+  if (r) { spotifyLikes.set(k, r === "again" || r === "signin" ? { error: r } : { id: s.id, liked: s.liked }); paintLikes(k); }
+}
+
+function likeSong() {
+  const g = current();
+  if (g && g.track.title && !$("like").hidden) toggleLike(g.track, $("like"));
 }
 
 // A saved song's album art, kept with it; read once per song

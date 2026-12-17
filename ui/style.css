@@ -234,7 +234,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .keep.kept, .nope.on { opacity: 1; color: var(--accent); }
 .like.on { opacity: 1; color: #1ed760; }
 .like.on svg { fill: currentColor; }
-.verdict.chosen svg { animation: chosen .45s var(--ease); }
+.verdict.chosen svg, .like-act.chosen svg { animation: chosen .45s var(--ease); }
 @keyframes chosen { 35% { transform: scale(1.35) rotate(-8deg); } 70% { transform: scale(.92); } }
 .keep { margin-left: -6px; }
 .disliked-row { opacity: .4; }
@@ -544,6 +544,11 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .service:hover { opacity: 1; background: rgba(var(--on), .08); }
 .service.spotify:hover { color: #1ed760; }
 .service.apple:hover { color: #fc5c74; }
+.like-act svg { fill: none; stroke: currentColor; width: 15px; height: 15px; }
+.like-act:hover, .like-act.on { color: #1ed760; }
+.like-act.on { opacity: 1; }
+.like-act.on svg { fill: currentColor; }
+.like-act:disabled { opacity: .15; }
 
 /* facts from Deezer on the sound card: measured, so drawn as plain outlines beside the model's mood chips */
 .measured { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0 2px; }
@@ -686,7 +691,7 @@ h1, h2, .library-head h2 { text-wrap: balance; }
 ::-webkit-scrollbar-track { background: transparent; }
 input::selection, textarea::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 @media (prefers-reduced-motion: reduce) {
-  .swap, .play svg.turn, .art-leaving, .verdict.chosen svg { animation-duration: .01s; }
+  .swap, .play svg.turn, .art-leaving, .verdict.chosen svg, .like-act.chosen svg { animation-duration: .01s; }
   .tune-icon .knob, .eq-panel, .library, .reading { transition-duration: .01s; }
 }
 
