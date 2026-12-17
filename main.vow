@@ -350,6 +350,8 @@ pub fn spotify_connected() -> bool uses Secret {
 
 // The Client ID is kept in a plain file too: it is not secret (it is in every sign-in link) and the sign-in page needs it.
 fn spotify_id_file() -> str uses Env, Alloc { return f"{config_dir()}/spotify-id.txt"; }
+// What the sign-in allows, as Spotify said ("playlist-read-private user-library-read ..."); not secret.
+fn spotify_scope_file() -> str uses Env, Alloc { return f"{config_dir()}/spotify-scope.txt"; }
 
 pub fn connect_spotify(id: str, secret_text: str) -> bool uses Env, Fs, Secret
   requires id.trim().len > 0 and secret_text.trim().len > 0
@@ -361,6 +363,7 @@ pub fn connect_spotify(id: str, secret_text: str) -> bool uses Env, Fs, Secret
 
 pub fn disconnect_spotify() -> bool uses Env, Fs, Secret {
     keychain_delete("SPOTIFY_REFRESH");
+    remove_file(spotify_scope_file());
     remove_file(spotify_id_file());
     keychain_delete("SPOTIFY_CLIENT_ID");
     return keychain_delete("SPOTIFY_CLIENT_SECRET");
@@ -381,11 +384,12 @@ fn spotify_token() -> str uses Secret, Net("accounts.spotify.com") timeout 8 {
 // --- your Spotify playlists: sign in once, then play any of them on Sonos ---
 
 // "nokey" (no developer key yet), "needid" (a key saved before Noson kept the Client ID; save it again),
-// "out" (key ready, not signed in) or "in".
+// "out" (key ready, not signed in), "again" (signed in before Noson could use Liked Songs; sign in again) or "in".
 pub fn spotify_account() -> str uses Env, Fs(read), Secret {
     if not spotify_connected() { return "nokey"; }
     if try_read_file(spotify_id_file(), "").trim().len == 0 { return "needid"; }
     if not has_secret("SPOTIFY_REFRESH") { return "out"; }
+    if not has_scope(try_read_file(spotify_scope_file(), ""), "user-library-modify") { return "again"; }
     return "in";
 }
 
@@ -411,7 +415,7 @@ fn signed_in_page(said: str) -> str uses Alloc {
 // Called every second or so while signing in: "" while still waiting, then "in", "refused" or "failed".
 // It never waits itself: it knocks on its own door first, so the answers waiting are the browser's (if it has come
 // back) and then its own knock.
-pub fn spotify_sign_in_wait(listener: i64, state: str) -> str uses Env, Secret, Net("127.0.0.1", "accounts.spotify.com")
+pub fn spotify_sign_in_wait(listener: i64, state: str) -> str uses Env, Fs(write), Secret, Net("127.0.0.1", "accounts.spotify.com")
   requires listener > 2 and state.len > 0
 {
     let knock = tcp_connect("127.0.0.1", SPOTIFY_PORT);
@@ -448,7 +452,7 @@ pub fn spotify_sign_in_stop(listener: i64) -> bool uses Net requires listener > 
 }
 
 // Trades the sign-in's one-time code for a lasting refresh token, kept in the keychain.
-fn keep_spotify_code(code: str) -> bool uses Secret, Net("accounts.spotify.com") timeout 10 {
+fn keep_spotify_code(code: str) -> bool uses Env, Fs(write), Secret, Net("accounts.spotify.com") timeout 10 {
     let id = secret("SPOTIFY_CLIENT_ID", "accounts.spotify.com");
     let key = secret("SPOTIFY_CLIENT_SECRET", "accounts.spotify.com");
     let r = http_request("POST", "https://accounts.spotify.com/api/token",
@@ -456,10 +460,15 @@ fn keep_spotify_code(code: str) -> bool uses Secret, Net("accounts.spotify.com")
                          f"grant_type=authorization_code&code={url_encode(code)}&redirect_uri={url_encode(spotify_redirect())}");
     let refresh = json_str(r.body, "refresh_token", "");
     if not r.ok or refresh.len == 0 { return false; }
+    make_dir(config_dir());
+    write_file(spotify_scope_file(), json_str(r.body, "scope", ""));
     return keychain_set("SPOTIFY_REFRESH", refresh);
 }
 
-pub fn spotify_sign_out() -> bool uses Secret { return keychain_delete("SPOTIFY_REFRESH"); }
+pub fn spotify_sign_out() -> bool uses Env, Fs(write), Secret {
+    remove_file(spotify_scope_file());
+    return keychain_delete("SPOTIFY_REFRESH");
+}
 
 struct UserToken { token: str, scope: str, }
 

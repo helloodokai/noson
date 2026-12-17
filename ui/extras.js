@@ -184,14 +184,16 @@ $("stats-close").onclick = () => { $("stats").hidden = true; };
 let signIn = null;
 async function showSpotifyKey() {
   const a = spotifyAccount = await vow.spotify_account().catch(() => "nokey");
-  const keyed = a === "out" || a === "in";
+  const signed = a === "in" || a === "again";
+  const keyed = a === "out" || signed;
   $("spotify-key-row").hidden = keyed; $("spotify-keyed").hidden = !keyed; $("spotify-account").hidden = !keyed;
   $("spotify-again").hidden = a !== "needid";
   $("spotify-redirect").hidden = a !== "out";
-  $("spotify-sign-in").hidden = a !== "out";
-  $("spotify-sign-in").textContent = signIn ? "Stop waiting" : "Sign in to Spotify";
-  $("spotify-sign-out").hidden = a !== "in";
-  if (a === "in") $("spotify-said").textContent = "Your playlists are under Favourites, and the heart beside a song adds it to Liked Songs.";
+  $("spotify-sign-in").hidden = a !== "out" && a !== "again";
+  $("spotify-sign-in").textContent = signIn ? "Stop waiting" : a === "again" ? "Sign in again" : "Sign in to Spotify";
+  $("spotify-sign-out").hidden = !signed;
+  if (a === "again" && !signIn) $("spotify-said").textContent = "Sign in again so Noson can use your Liked Songs.";
+  else if (a === "in") $("spotify-said").textContent = "Your playlists are under Favourites, and the heart beside a song adds it to Liked Songs.";
   else if (signIn) $("spotify-said").textContent = "Waiting for Spotify in your browser…";
   spotifyLikes.clear();
   render();
@@ -245,8 +247,9 @@ vow.spotify_account().then(a => { spotifyAccount = a; render(); }).catch(() => {
 let spotifyLists = null;           // null until asked for, then {lists, error}
 async function openSpotifyLists() {
   await showSpotifyKey();
-  $("lib-spotify").hidden = spotifyAccount !== "in";
-  if (spotifyAccount !== "in") return;
+  const signed = spotifyAccount === "in" || spotifyAccount === "again";
+  $("lib-spotify").hidden = !signed;
+  if (!signed) return;
   if (!spotifyLists) {
     renderSpotifyLists();
     spotifyLists = await vow.spotify_playlists().catch(() => ({ lists: [], error: "failed" }));

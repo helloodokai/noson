@@ -6,7 +6,7 @@ let home = null;           // the last vow.state(): groups, rooms, tracks
 let focus = "";            // the group on screen, by coordinator id
 let favorites = null;
 let savedSongs = [];       // the saved songs list, oldest first, as Vow keeps it
-let spotifyAccount = "nokey";     // "in" once signed in to Spotify (see extras.js)
+let spotifyAccount = "nokey";     // "in" once signed in to Spotify, "again" if that sign-in can't use Liked Songs (see extras.js)
 let dislikedSongs = [];    // the songs turned down with the minus, oldest first
 const isDisliked = t => Boolean(t.title) && dislikedSongs.some(x => x.title === t.title && x.artist === t.artist);
 let failures = 0;
@@ -720,6 +720,7 @@ let likesAsking = 0;
 function askLike(t, first) {
   const k = likeKey(t);
   if (spotifyLikes.has(k)) return;
+  if (spotifyAccount === "again") { spotifyLikes.set(k, { id: "", liked: false, error: "again" }); return; }
   spotifyLikes.set(k, new Promise(done => (first ? likeQueue.unshift : likeQueue.push).call(likeQueue, { t, done })));
   askLikes();
 }
@@ -744,9 +745,10 @@ function paintLike(b, s, key) {
   const on = Boolean(asked && s.liked);
   b.classList.toggle("on", on);
   b.setAttribute("aria-pressed", String(on));
-  b.disabled = Boolean(asked && s.id === "");
+  b.disabled = Boolean(asked && !s.error && s.id === "");
   b.dataset.tip = !asked ? `Liked Songs${key}`
-    : s.error === "again" || s.error === "signin" ? "Sign in to Spotify again to use Liked Songs (opens Settings)"
+    : s.error === "again" ? "Sign in to Spotify again so Noson can use Liked Songs (opens Settings)"
+    : s.error === "signin" ? "Couldn't sign in to Spotify (opens Settings)"
     : s.error ? "Couldn't reach Spotify"
     : s.id === "" ? "Not on Spotify"
     : on ? `In Liked Songs (again to take out)${key}` : `Add to Liked Songs${key}`;
@@ -759,7 +761,7 @@ function paintLikes(k) {
 
 function showLike(t) {
   const b = $("like");
-  b.hidden = !t.title || spotifyAccount !== "in";
+  b.hidden = !t.title || (spotifyAccount !== "in" && spotifyAccount !== "again");
   if (b.hidden) return;
   askLike(t, true);
   paintLike(b, spotifyLikes.get(likeKey(t)), "  L");
@@ -771,7 +773,7 @@ function likeButton(t) {
   b.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>`;
   b.setAttribute("aria-label", `“${t.title}” in Liked Songs on Spotify`);
   b.dataset.like = likeKey(t);
-  b.hidden = spotifyAccount !== "in" || !t.title;
+  b.hidden = (spotifyAccount !== "in" && spotifyAccount !== "again") || !t.title;
   paintLike(b, spotifyLikes.get(b.dataset.like), "");
   b.onclick = e => { e.stopPropagation(); toggleLike(t, b); };
   b.load = () => askLike(t, false);
