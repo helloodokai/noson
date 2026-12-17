@@ -104,20 +104,27 @@ install_linux() {
   rm -rf "$dest"; mkdir -p "$home"
   mv "$TMP/Noson" "$dest"
   mkdir -p "$HOME/.local/bin" "$home/applications"
-  printf '#!/bin/sh\nexec "%s/Noson" "$@"\n' "$dest" > "$HOME/.local/bin/noson"
-  chmod +x "$HOME/.local/bin/noson" "$dest/Noson"
+  # the launcher: on NVIDIA's own driver WebKitGTK's GPU drawing leaves the window frozen (no clicks, no
+  # resizing), so there the page is drawn on the CPU instead
+  launcher="$HOME/.local/bin/noson"
+  cat > "$launcher" <<EOF
+#!/bin/sh
+[ -e /proc/driver/nvidia/version ] && export WEBKIT_SKIA_ENABLE_CPU_RENDERING=1
+exec "$dest/Noson" "\$@"
+EOF
+  chmod +x "$launcher" "$dest/Noson"
   cat > "$home/applications/noson.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Noson
 Comment=Play, group and turn up your Sonos speakers
-Exec=$dest/Noson
+Exec=$launcher
 Icon=$dest/icon.png
 Categories=AudioVideo;Audio;Player;
 EOF
   move_old_data
   say "Installed $dest. Start it from your apps menu, or run: noson"
-  [ -n "$was_running" ] && nohup "$dest/Noson" >/dev/null 2>&1 &
+  [ -n "$was_running" ] && nohup "$launcher" >/dev/null 2>&1 &
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) say "(add ~/.local/bin to your PATH to run noson from a terminal)";; esac
 }
 
