@@ -13,6 +13,7 @@ Noson finds the speakers on your network and lets you play, pause, skip, group r
 from a window or from the menu bar. No account, no sign-in, no cloud: it talks to the speakers directly.
 
 - **Now playing**: album art, the room or group, volume for each room, drag rooms together to group them.
+- **Move the music**: Move to, beside the room's name, sends what's playing (queue and all) to another room without a gap, and the rooms it leaves go quiet.
 - **Menu bar player**: play, skip and volume without opening the window.
 - **Favourites**: your Sonos favourites, one click to play.
 - **Up next**: the queue of the room on screen. Click a track to play it, drag one to move it, remove one, or clear it all.

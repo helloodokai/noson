@@ -158,6 +158,25 @@ function showWhere(g) {
   where.append(via);
 }
 
+// Move to: the music of the rooms on screen goes to another room, and these go quiet. Offered while there
+// is a song to move and a room to take it.
+function showMove(g) {
+  const others = home.groups.flatMap(o => o.id === g.id ? [] : o.rooms).sort((a, b) => a.name.localeCompare(b.name));
+  const sig = g.track.title ? `${g.id}|${others.map(r => r.id).join(",")}` : "";
+  const move = $("move");
+  move.hidden = !sig;
+  if (move.dataset.sig === sig) return;
+  move.dataset.sig = sig;
+  move.replaceChildren(new Option("Move to", "", true, true), ...others.map(r => new Option(r.name, r.id)));
+}
+
+$("move").onchange = () => {
+  const g = current(), to = $("move").value;
+  $("move").value = "";
+  const room = to && home.groups.flatMap(o => o.rooms).find(r => r.id === to);
+  if (g && room) moveMusic(g, room);
+};
+
 // A cover drawn for a track with no picture (radio, a line-in, a song no one has art for): the station or
 // artist set large on a gradient of its own colour, so the page always has a cover and a colour to wear.
 // The same name always gets the same cover, so a station's cover holds still from song to song.
@@ -260,6 +279,7 @@ function renderNow() {
   if ($("art").dataset.src !== data) showCover(data);
   $("art").classList.toggle("paused", !playing(g));
   showWhere(g);
+  showMove(g);
   // a new song: its name settles in, line by line, rather than swapping in place
   const song = `${g.id}|${t.title}|${t.artist}`;
   if ($("title").dataset.song !== song) {
@@ -866,6 +886,9 @@ function endDrag() {
 const shape = groups => groups.map(g => g.rooms.map(r => r.id).sort().join(" ")).sort().join("|");
 const silence = { title: "", artist: "", album: "", art: "", source: "", service: "", position: 0, duration: 0 };
 
+// a room standing on its own, quiet
+const lone = r => ({ id: r.id, host: r.host, state: "STOPPED", volume: r.volume, shuffle: false, repeat: "none", track: silence, rooms: [r] });
+
 // The house with one room moved: into the group led by target, or on its own when target is ""
 function moved(groups, roomId, target) {
   const out = [];
@@ -876,7 +899,7 @@ function moved(groups, roomId, target) {
     room = r;
     const rest = g.rooms.filter(x => x !== r);
     if (rest.length) out.push(r.id === g.id ? { ...g, id: rest[0].id, host: rest[0].host, rooms: rest } : { ...g, rooms: rest });
-    if (!target) out.push({ id: r.id, host: r.host, state: "STOPPED", volume: r.volume, shuffle: false, repeat: "none", track: silence, rooms: [r] });
+    if (!target) out.push(lone(r));
   }
   if (!room) return groups;
   return out.map(g => g.id === target ? { ...g, rooms: [...g.rooms, room] } : g);
@@ -895,6 +918,41 @@ async function regroup(room, target) {
   const ok = await (target ? vow.join(room.host, target) : vow.leave(room.host)).catch(() => false);
   if (ok === false) { holds.delete("groups"); home = before; hopper = room.id; render(); hopper = ""; }
   refresh();
+}
+
+// The house after the music of group from moves to room: room on its own with from's song, from's rooms
+// each on their own and quiet, and room's old group carries on without it
+function movedTo(groups, from, room) {
+  const out = [];
+  for (const o of groups) {
+    if (o.id === from.id) { out.push(...o.rooms.map(lone)); continue; }
+    const rest = o.rooms.filter(x => x.id !== room.id);
+    if (rest.length === o.rooms.length) out.push(o);
+    else if (rest.length) out.push(o.id === room.id ? { ...o, id: rest[0].id, host: rest[0].host, rooms: rest } : { ...o, rooms: rest });
+  }
+  return [...out, { ...from, id: room.id, host: room.host, volume: room.volume, rooms: [room] }];
+}
+
+async function moveMusic(from, room) {
+  const before = home;
+  home = { ...home, groups: movedTo(home.groups, from, room) };
+  focus = room.id;
+  hold("groups", 12000);
+  hopper = room.id; render(); hopper = "";
+  const ok = await handOver(from, room).catch(() => false);
+  if (!ok) { holds.delete("groups"); home = before; focus = from.id; render(); }
+  refresh();
+}
+
+// room joins from's group, from hands it the music (asked a few times: a room takes a moment to join), then
+// the rest of from's rooms step out. If the hand-over never takes, room goes back to how it was.
+async function handOver(from, room) {
+  if (!await vow.join(room.host, from.id)) return false;
+  let given = false;
+  for (let i = 0; i < 4 && !given; i++) { await wait(400); given = await vow.hand_over(from.host, room.id); }
+  if (!given) { await vow.leave(room.host); return false; }
+  for (const x of from.rooms) if (x.id !== from.id) await vow.leave(x.host);
+  return true;
 }
 
 // ---------- talking to the house ----------

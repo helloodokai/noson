@@ -67,7 +67,11 @@ svg { width: 1em; height: 1em; fill: currentColor; display: block; }
 .reflection.waiting { opacity: 0; }
 
 .info { display: grid; gap: 4px; min-width: 0; }
-.where { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; opacity: .5; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; opacity: .5; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.move { font: inherit; font-size: 11px; color: inherit; background: rgba(var(--on), .06); border: 0; border-radius: 8px;
+        padding: 3px 8px; opacity: .45; flex: none; transition: opacity .2s var(--ease); }
+.move:hover, .move:focus-visible { opacity: .9; }
 h1 { font-size: 34px; line-height: 1.1; font-weight: 600; letter-spacing: -.022em;
      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .artist { font-size: 18px; letter-spacing: -.01em; margin-top: 6px; color: color-mix(in srgb, var(--accent) 55%, white); }
@@ -418,7 +422,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
   .top { left: auto; right: 10px; top: 8px; gap: 2px; }
   .stage { padding: 50px 18px 18px; }
   .cover-stack { width: clamp(150px, min(72vw, 38vh), 300px); }
-  .where { margin-bottom: 6px; }
+  .where-row { margin-bottom: 6px; }
   h1 { font-size: 24px; }
   .artist { font-size: 16px; }
   .time { margin-top: 20px; }
@@ -745,7 +749,7 @@ a { text-decoration-thickness: from-font; text-underline-offset: .2em; }
 .library, .prose, #room-list { scrollbar-gutter: stable; }
 
 /* every dropdown: the system arrow is gone; a drawn chevron in the text colour sits a comfortable step in from the edge */
-select, .rmove, .settings select { -webkit-appearance: none; appearance: none; padding-right: 30px !important;
+select, .rmove, .move, .settings select { -webkit-appearance: none; appearance: none; padding-right: 30px !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='white' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-position: right 12px center; background-size: 9px 6px; background-repeat: no-repeat; }
 select:disabled { opacity: .35; }

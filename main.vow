@@ -341,6 +341,15 @@ pub fn leave(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
     return send(host, Service.Transport, "BecomeCoordinatorOfStandaloneGroup", zero());
 }
 
+// The group led by host gives what it plays, queue and all, to room (already in the group), and host steps
+// out of it: how the music moves from one room to another without a gap.
+pub fn hand_over(host: str, room: str) -> bool
+  requires private_ip(host) and starts_with(room, "RINCON_")
+  uses Net timeout 5
+{
+    return send(host, Service.Transport, "DelegateGroupCoordinationTo", f"{zero()}{arg("NewCoordinator", room)}{arg("RejoinGroup", "0")}");
+}
+
 // --- playing songs on a speaker, through Spotify ---
 
 // Whether a Spotify developer key (Client ID and secret, from developer.spotify.com) is kept in the keychain.
