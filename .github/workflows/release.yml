@@ -36,6 +36,8 @@ jobs:
           ditto -c -k --keepParent dist/Noson.app "${{ matrix.asset }}"
       - name: Build (Linux)
         if: runner.os == 'Linux'
+        env:
+          VOW_PORTABLE: "1"   # any x86-64 CPU, not just ones like the runner's (its AVX-512 crashed older CPUs)
         run: |
           mkdir -p dist/Noson
           "$RUNNER_TEMP/vow/bin/vowc" build main.vow --app --release -o dist/Noson/Noson
