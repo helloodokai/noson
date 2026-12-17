@@ -163,7 +163,7 @@ fn main() {
                 let n = start_lookup(e.id, e.name, e.text);
                 for i in 0..n.jobs.len { jobs.set(n.jobs[i], e.id); slots.set(n.jobs[i], n.slots[i]); }
                 if not n.done { lookups.set(e.id, Lookup { call: n.lookup.call, kind: keep(n.lookup.kind), title: keep(n.lookup.title), artist: keep(n.lookup.artist),
-                                                     link: keep(n.lookup.link), found: keep(n.lookup.found), step: n.lookup.step, left: n.lookup.left, asked: n.lookup.asked, }); }
+                                                     link: keep(n.lookup.link), found: keep(n.lookup.found), step: n.lookup.step, left: n.lookup.left, asked: n.lookup.asked, token: keep(n.lookup.token), }); }
             } else if e.kind == "call" {
                 let ran = run_call(e.id);
             } else if e.kind == "http" and jobs.has(e.id) {
@@ -173,7 +173,7 @@ fn main() {
                 if slots.has(e.id) { slots.remove(e.id); }
                 for i in 0..n.jobs.len { jobs.set(n.jobs[i], asker); slots.set(n.jobs[i], n.slots[i]); }
                 if n.done { lookups.remove(asker); } else { lookups.set(asker, Lookup { call: n.lookup.call, kind: keep(n.lookup.kind), title: keep(n.lookup.title), artist: keep(n.lookup.artist),
-                                                     link: keep(n.lookup.link), found: keep(n.lookup.found), step: n.lookup.step, left: n.lookup.left, asked: n.lookup.asked, }); }
+                                                     link: keep(n.lookup.link), found: keep(n.lookup.found), step: n.lookup.step, left: n.lookup.left, asked: n.lookup.asked, token: keep(n.lookup.token), }); }
             } else if e.kind == "model" {
                 let sent = page_send(stream_piece(e.id, e.text));
             } else if e.kind == "model_end" {
@@ -509,6 +509,26 @@ pub fn play_spotify_list(host: str, coordinator: str, id: str, name: str) -> boo
 
 pub struct MadeList { added: i64, missing: i64, url: str, error: str, }
 
+// Whether a song is in the signed-in person's Liked Songs on Spotify: {"id", "liked"} (id "" if Spotify doesn't
+// have it), or {"error": "signin" or "again"}.
+// The loop in main asks Spotify (see web lookups below); this answers only if a call reaches it some other way.
+pub fn spotify_liked(title: str, artist: str) -> str uses Alloc { return liked_json("", false); }
+
+// Puts a song (by its Spotify id, from spotify_liked) in the signed-in person's Liked Songs, or takes it out.
+// "" once done, else "signin" (not signed in), "again" (signed in before Noson could like songs) or what Spotify said.
+pub fn set_spotify_like(id: str, liked: bool) -> str uses Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10
+  requires id.len > 0 and not id.contains("/")
+{
+    let me = spotify_user();
+    if me.token.len == 0 { return "signin"; }
+    if not has_scope(me.scope, "user-library-modify") { return "again"; }
+    var method = "DELETE";
+    if liked { method = "PUT"; }
+    let r = http_request(method, like_url(id), list_of([f"Authorization: Bearer {me.token}"]), "");
+    if not r.ok { return f"spotify {r.status}"; }
+    return "";
+}
+
 // Saves songs (a JSON list of {title, artist}) as a new private playlist on the signed-in person's Spotify, each
 // found by title and artist. error is "signin" (not signed in), "again" (signed in before Noson could make
 // playlists), "none" (none of them found) or what Spotify said.
@@ -517,7 +537,7 @@ pub fn save_to_spotify(name: str, songs: str) -> MadeList uses Secret, Net("acco
 {
     let me = spotify_user();
     if me.token.len == 0 { return MadeList { added: 0, missing: 0, url: "", error: "signin", }; }
-    if not can_make_lists(me.scope) { return MadeList { added: 0, missing: 0, url: "", error: "again", }; }
+    if not has_scope(me.scope, "playlist-modify-private") { return MadeList { added: 0, missing: 0, url: "", error: "again", }; }
     let bearer = f"Authorization: Bearer {me.token}";
     let n = json_len(songs, "");
     var asks = list(HttpRequest);
@@ -1713,7 +1733,7 @@ pub fn pictures(artist: str) -> List[Picture] uses Env, Fs(read) {
 
 // --- clearing ---
 
-pub struct Kept { saved: i64, heard: i64, notes: i64, pictures: i64, }
+pub struct Kept { saved: i64, heard: i64, notes: i64, pictures: i64, covers: i64, bytes: i64, data_dir: str, cache_dir: str, }
 
 fn files_in(dir: str) -> List[str] uses Fs(read), Alloc {
     if not file_exists(dir) { return list(str); }
@@ -1724,19 +1744,60 @@ fn files_in(dir: str) -> List[str] uses Fs(read), Alloc {
 pub fn kept() -> Kept uses Env, Fs(read) {
     var notes = 0;
     for name in files_in(f"{cache_dir()}/notes") { if name.ends_with(".md") { notes += 1; } }
+    var covers = 0;
+    for name in files_in(f"{config_dir()}/covers") { if is_fetched_cover(name) { covers += 1; } }
     return Kept { saved: songs().len, heard: plays().len, notes: notes,
-                  pictures: files_in(f"{cache_dir()}/pictures").len, };
+                  pictures: files_in(f"{cache_dir()}/pictures").len, covers: covers,
+                  bytes: dir_bytes(config_dir()) + dir_bytes(cache_dir()), data_dir: config_dir(), cache_dir: cache_dir(), };
+}
+
+// Every byte in a folder and the folders in it.
+fn dir_bytes(dir: str) -> i64 uses Fs(read), Alloc {
+    var n = 0;
+    for name in files_in(dir) {
+        let path = f"{dir}/{name}";
+        if is_dir(path) { n += dir_bytes(path); }
+        else { let size = file_size(path); if size > 0 { n += size; } }
+    }
+    return n;
+}
+
+// A cover Noson can find again; the picture the speaker showed when a song was saved can't be, so it stays.
+fn is_fetched_cover(name: str) -> bool
+  example is_fetched_cover("go-psb.txt")
+  example is_fetched_cover("go-psb.thumb.txt")
+  example is_fetched_cover("go-psb.speaker.txt") == false
+{
+    return not name.ends_with(".speaker.txt");
+}
+
+// Opens one of Noson's folders in Finder, Explorer or the file manager: "data" (saved songs, history, settings)
+// or "cache" (notes and pictures it can fetch again).
+pub fn show_folder(which: str) -> bool uses Env, Fs(write), Proc
+  requires which == "data" or which == "cache"
+{
+    var dir = cache_dir();
+    if which == "data" { dir = config_dir(); }
+    make_dir(dir);
+    if dir.contains("\"") { return false; }
+    if env("OS", "") == "Windows_NT" { run(f"explorer \"{dir.replace("/", "\\")}\""); return true; }
+    run(f"open {shell_quote(dir)} 2>/dev/null || xdg-open {shell_quote(dir)} 2>/dev/null");
+    return last_status() == 0;
 }
 
 fn empty_dir(dir: str) uses Fs {
     for name in files_in(dir) { remove_file(f"{dir}/{name}"); }
 }
 
-// Clears one kind of thing: "saved" songs, everything "heard", cached "notes" or "pictures", the "key" (both),
-// or "all" of them.
+// Clears one kind of thing: "saved" songs, everything "heard", cached "notes", "pictures" or "covers", the "key"
+// (both), or "all" of them.
 pub fn clear(what: str) -> Kept uses Env, Fs, Secret
-  requires what == "saved" or what == "heard" or what == "notes" or what == "pictures" or what == "key" or what == "all"
+  requires what == "saved" or what == "heard" or what == "notes" or what == "pictures" or what == "covers" or what == "key" or what == "all"
 {
+    if what == "covers" {
+        let dir = f"{config_dir()}/covers";
+        for name in files_in(dir) { if is_fetched_cover(name) { remove_file(f"{dir}/{name}"); } }
+    }
     if what == "saved" or what == "all" {
         remove_file(songs_file());
         empty_dir(f"{config_dir()}/covers");
@@ -1761,7 +1822,7 @@ pub fn clear(what: str) -> Kept uses Env, Fs, Secret
 // start_lookup and step_lookup say what to wait on next (Next); the loop keeps track of which request is whose.
 
 // A page call waiting on the web: what it asked, how far it has got, and for pictures, how many are still coming.
-struct Lookup { call: i64, kind: str, title: str, artist: str, link: str, found: str, step: i64, left: i64, asked: bool, }
+struct Lookup { call: i64, kind: str, title: str, artist: str, link: str, found: str, step: i64, left: i64, asked: bool, token: str, }
 
 // After a step: the lookup as it now stands, the requests it now waits on (with which picture each is), and
 // whether its call has been answered.
@@ -1771,7 +1832,7 @@ fn is_lookup(name: str) -> bool
   example is_lookup("cover")
   example not is_lookup("play")
 {
-    return name == "art" or name == "cover" or name == "pictures" or name == "song_known";
+    return name == "art" or name == "cover" or name == "pictures" or name == "song_known" or name == "spotify_liked";
 }
 
 fn itunes_hosts() -> List[str] uses Alloc {
@@ -1796,6 +1857,21 @@ fn fetch_wiki(url: str) -> i64 uses Net("en.wikipedia.org", "upload.wikimedia.or
     if not one_of(web_host(url), wiki_hosts()) { return 0; }
     return http_start("GET", url, list_of(["User-Agent: noson/1.0 (https://github.com/helloodokai/noson)"]), "");
 }
+// Spotify: a fresh token for the signed-in person (0 if not signed in), then requests made with it.
+fn fetch_spotify_token() -> i64 uses Secret, Net("accounts.spotify.com"), Alloc timeout 10 {
+    if not spotify_connected() or not has_secret("SPOTIFY_REFRESH") { return 0; }
+    let id = secret("SPOTIFY_CLIENT_ID", "accounts.spotify.com");
+    let key = secret("SPOTIFY_CLIENT_SECRET", "accounts.spotify.com");
+    let refresh = secret("SPOTIFY_REFRESH", "accounts.spotify.com");
+    return http_start("POST", "https://accounts.spotify.com/api/token",
+                      list_of([f"Authorization: Basic {id}:{key}", "Content-Type: application/x-www-form-urlencoded"]),
+                      f"grant_type=refresh_token&refresh_token={refresh}");
+}
+fn fetch_spotify(url: str, token: str) -> i64 uses Net("api.spotify.com"), Alloc timeout 10 {
+    if web_host(url) != "api.spotify.com" { return 0; }
+    return http_start("GET", url, list_of([f"Authorization: Bearer {token}"]), "");
+}
+
 fn fetch_musicbrainz(title: str, artist: str) -> i64 uses Net("musicbrainz.org"), Alloc timeout 12 {
     let agent = list_of([f"User-Agent: Noson/{version()} ( https://helloodokai.github.io/noson/ )", "Accept: application/json"]);
     return http_start("GET", mb_search_url(title, artist), agent, "");
@@ -1811,10 +1887,10 @@ fn wait_for(job: i64, l: Lookup) -> Next uses Alloc {
 fn answered(l: Lookup) -> Next uses Alloc { return Next { lookup: l, jobs: list(i64), slots: list(i64), done: true, }; }
 
 // Starts a page call that needs the web, answering at once when the answer is kept already.
-fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, Alloc {
+fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, Secret, Alloc {
     let title = json_str(args, "title", "");
     let artist = json_str(args, "artist", "");
-    let l = Lookup { call: call, kind: keep(name), title: keep(title), artist: keep(artist), link: "", found: "", step: 1, left: 0, asked: false, };
+    let l = Lookup { call: call, kind: keep(name), title: keep(title), artist: keep(artist), link: "", found: "", step: 1, left: 0, asked: false, token: "", };
     if name == "art" {
         let job = fetch_any(json_str(args, "url", ""));
         if job == 0 { reply_error(call, "art needs a web link"); }
@@ -1831,6 +1907,12 @@ fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, 
         if job == 0 { reply(call, keep_cover(title, artist, false, "")); }
         return wait_for(job, l);
     }
+    if name == "spotify_liked" {
+        if title.len == 0 { reply_error(call, "spotify_liked needs a title"); return answered(l); }
+        let job = fetch_spotify_token();
+        if job == 0 { reply(call, "{\"error\":\"signin\"}"); }
+        return wait_for(job, l);
+    }
     // pictures
     if artist.trim().len == 0 { reply(call, "[]"); return answered(l); }
     let kept = try_read_file(pictures_file(track_key("", artist)), "");
@@ -1840,8 +1922,35 @@ fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, 
     return wait_for(job, l);
 }
 
+// Whether a song is in Liked Songs: 1 the token, 2 the song's id, 3 the answer. id rides along in found.
+fn step_liked(e: LoopEvent, was: Lookup, ok: bool) -> Next uses Secret, Ui, Net, Alloc {
+    var l = was;
+    if l.step == 1 {
+        l.token = json_str(e.text, "access_token", "");
+        if not ok or l.token.len == 0 { reply(l.call, "{\"error\":\"signin\"}"); return answered(l); }
+        let renewed = json_str(e.text, "refresh_token", "");
+        if renewed.len > 0 { keychain_set("SPOTIFY_REFRESH", renewed); }
+        if not has_scope(json_str(e.text, "scope", ""), "user-library-read") { reply(l.call, "{\"error\":\"again\"}"); return answered(l); }
+        l.step = 2;
+        let job = fetch_spotify(spotify_search_url(l.title, l.artist), l.token);
+        if job == 0 { reply(l.call, liked_json("", false)); }
+        return wait_for(job, l);
+    }
+    if l.step == 2 {
+        let id = spotify_pick(e.text, l.artist);
+        if not ok or id.len == 0 { reply(l.call, liked_json("", false)); return answered(l); }
+        l.found = id;
+        l.step = 3;
+        let job = fetch_spotify(liked_check_url(id), l.token);
+        if job == 0 { reply(l.call, liked_json(id, false)); }
+        return wait_for(job, l);
+    }
+    reply(l.call, liked_json(l.found, ok and e.text.trim() == "[true]"));
+    return answered(l);
+}
+
 // One web answer (e) for a waiting call: the next requests, or the call's answer. slot is which picture it was.
-fn step_lookup(e: LoopEvent, was: Lookup, slot: i64) -> Next uses Env, Fs, Ui, Net, Alloc {
+fn step_lookup(e: LoopEvent, was: Lookup, slot: i64) -> Next uses Env, Fs, Ui, Net, Secret, Alloc {
     var l = was;
     let call = l.call;
     let ok = e.ok and e.code >= 200 and e.code < 300;
@@ -1853,6 +1962,7 @@ fn step_lookup(e: LoopEvent, was: Lookup, slot: i64) -> Next uses Env, Fs, Ui, N
         reply(call, f"{mb_verdict(ok, e.text, l.artist)}");
         return answered(l);
     }
+    if l.kind == "spotify_liked" { return step_liked(e, l, ok); }
     if l.kind == "cover" and l.step == 1 {
         l.asked = ok;
         l.step = 2;

@@ -463,7 +463,9 @@ async function openSettings() {
   say("");
   const [s, k] = await Promise.all([vow.ai_settings(), vow.kept()]);
   ai = s;
-  for (const w of ["saved", "heard", "notes", "pictures"]) $(`n-${w}`).textContent = k[w];
+  for (const w of ["saved", "heard", "notes", "pictures", "covers"]) $(`n-${w}`).textContent = k[w];
+  $("n-bytes").textContent = sizeWords(k.bytes);
+  $("dir-data").textContent = k.data_dir; $("dir-cache").textContent = k.cache_dir;
   $("ai-address").value = s.address || "";
   showProvider(s.provider);
   $("version").textContent = await vow.current_version();
@@ -614,6 +616,14 @@ $("ai-ollama-connect").onclick = async () => {
 };
 $("ai-ollama-key").onkeydown = e => { if (e.key === "Enter") $("ai-ollama-connect").click(); };
 $("ai-ollama-forget").onclick = async () => { await vow.disconnect("ollama").catch(() => {}); showSearchKey(); };
+
+// 71 MB, 820 KB, 1.2 GB
+function sizeWords(bytes) {
+  if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
+  if (bytes < 1e9) return `${Math.round(bytes / 1e6)} MB`;
+  return `${(bytes / 1e9).toFixed(1)} GB`;
+}
+for (const b of document.querySelectorAll("[data-show]")) b.onclick = () => vow.show_folder(b.dataset.show).catch(() => {});
 
 // Clearing asks twice: the first press says what it will do, the second does it.
 for (const b of document.querySelectorAll("[data-clear]")) {

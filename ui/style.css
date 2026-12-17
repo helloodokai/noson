@@ -232,6 +232,8 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .verdict:hover { opacity: 1; background: rgba(var(--on), .1); }
 .verdict:active { transform: scale(.9); }
 .keep.kept, .nope.on { opacity: 1; color: var(--accent); }
+.like.on { opacity: 1; color: #1ed760; }
+.like.on svg { fill: currentColor; }
 .verdict.chosen svg { animation: chosen .45s var(--ease); }
 @keyframes chosen { 35% { transform: scale(1.35) rotate(-8deg); } 70% { transform: scale(.92); } }
 .keep { margin-left: -6px; }
@@ -389,6 +391,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .settings input:focus, .settings select:focus { box-shadow: 0 0 0 1px var(--accent); }
 .settings input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .settings .ok { color: var(--accent); font-weight: 500; }
+.settings code.path { display: block; margin-top: 3px; font-size: 11px; opacity: .45; word-break: break-all; -webkit-user-select: text; user-select: text; cursor: text; }
 .settings .clear { font-size: 12px; font-weight: 500; opacity: .6; }
 .settings .clear:hover { opacity: 1; }
 .settings .clear.sure { opacity: 1; color: #ff6961; }

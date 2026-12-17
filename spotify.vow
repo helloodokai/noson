@@ -63,8 +63,8 @@ pub fn spotify_meta(id: str, title: str, artist: str) -> str uses Alloc
 
 pub const SPOTIFY_PORT: i64 = 8899;
 
-// Read playlists, and make private ones from Noson's.
-pub fn spotify_scopes() -> str { return "playlist-read-private playlist-read-collaborative playlist-modify-private"; }
+// Read playlists, make private ones from Noson's, and see, add and remove songs in Liked Songs.
+pub fn spotify_scopes() -> str { return "playlist-read-private playlist-read-collaborative playlist-modify-private user-library-read user-library-modify"; }
 
 // Where Spotify sends the browser back after sign-in; the person adds this to their app at developer.spotify.com.
 pub fn spotify_redirect() -> str uses Alloc
@@ -147,15 +147,38 @@ pub fn spotify_list_meta(id: str, name: str) -> str uses Alloc
     return f"<DIDL-Lite xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:r=\"urn:schemas-rinconnetworks-com:metadata-1-0/\" xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\"><item id=\"1006206cspotify%3aplaylist%3a{id}\" parentID=\"\" restricted=\"true\"><dc:title>{xml_escape(name)}</dc:title><upnp:class>object.container.playlistContainer</upnp:class><desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">SA_RINCON2311_X_#Svc2311-0-Token</desc></item></DIDL-Lite>";
 }
 
-// Whether a token's scope (from Spotify's token answer) lets Noson make playlists; older sign-ins can only read.
-pub fn can_make_lists(scope: str) -> bool uses Alloc
-  example can_make_lists("playlist-read-private playlist-modify-private")
-  example can_make_lists("playlist-read-private playlist-read-collaborative") == false
+// Whether a token's scope (from Spotify's token answer) allows want; older sign-ins allow less.
+pub fn has_scope(scope: str, want: str) -> bool uses Alloc
+  example has_scope("playlist-read-private playlist-modify-private", "playlist-modify-private")
+  example has_scope("playlist-read-private playlist-read-collaborative", "playlist-modify-private") == false
+  example has_scope("", "user-library-modify") == false
 {
     for s in scope.split(" ") {
-        if s == "playlist-modify-private" { return true; }
+        if s == want { return true; }
     }
     return false;
+}
+
+// The address that adds a track to the person's Liked Songs (PUT) or takes it out (DELETE).
+pub fn like_url(id: str) -> str uses Alloc
+  example like_url("b2") == "https://api.spotify.com/v1/me/library?uris=spotify%3Atrack%3Ab2"
+{
+    return f"https://api.spotify.com/v1/me/library?uris={url_encode(f"spotify:track:{id}")}";
+}
+
+// The address that asks whether a track is in Liked Songs; Spotify answers [true] or [false].
+pub fn liked_check_url(id: str) -> str uses Alloc
+  example liked_check_url("b2") == "https://api.spotify.com/v1/me/library/contains?uris=spotify%3Atrack%3Ab2"
+{
+    return f"https://api.spotify.com/v1/me/library/contains?uris={url_encode(f"spotify:track:{id}")}";
+}
+
+// What the page is told about a song and Liked Songs: its Spotify id ("" if not found) and whether it is in.
+pub fn liked_json(id: str, liked: bool) -> str uses Alloc
+  example liked_json("b2", true) == "{\"id\":\"b2\",\"liked\":true}"
+  example liked_json("", false) == "{\"id\":\"\",\"liked\":false}"
+{
+    return f"{{\"id\":{json_quote(id)},\"liked\":{liked}}}";
 }
 
 // The body that makes a private playlist.

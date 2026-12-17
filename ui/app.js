@@ -6,6 +6,7 @@ let home = null;           // the last vow.state(): groups, rooms, tracks
 let focus = "";            // the group on screen, by coordinator id
 let favorites = null;
 let savedSongs = [];       // the saved songs list, oldest first, as Vow keeps it
+let spotifyAccount = "nokey";     // "in" once signed in to Spotify (see extras.js)
 let dislikedSongs = [];    // the songs turned down with the minus, oldest first
 const isDisliked = t => Boolean(t.title) && dislikedSongs.some(x => x.title === t.title && x.artist === t.artist);
 let failures = 0;
@@ -279,6 +280,7 @@ function renderNow() {
   $("nope").classList.toggle("on", isDisliked(t));
   $("nope").setAttribute("aria-pressed", String(isDisliked(t)));
   $("nope").dataset.tip = isDisliked(t) ? "Not for me (again to undo)  −" : "Not for me  −";
+  showLike(t);
   document.title = t.title ? `${t.title} · ${t.artist || t.source || "Noson"}` : "Noson";
 
   const on = playing(g);
@@ -708,6 +710,42 @@ function dislikeSong() {
   render();
 }
 
+// The heart: the song in Liked Songs on Spotify, shown once signed in. Each song is asked about once; pressed,
+// it goes in or comes out.
+const spotifyLikes = new Map();   // "title\nartist" -> {id, liked} or {error}; a promise while asking
+function showLike(t) {
+  const b = $("like");
+  b.hidden = !t.title || spotifyAccount !== "in";
+  if (b.hidden) return;
+  const k = `${t.title}\n${t.artist}`, s = spotifyLikes.get(k);
+  if (!s) {
+    spotifyLikes.set(k, vow.spotify_liked(t.title, t.artist).catch(() => ({ error: "failed" }))
+      .then(r => { spotifyLikes.set(k, r); render(); }));
+  }
+  const on = Boolean(s && s.liked);
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", String(on));
+  b.disabled = Boolean(s && s.id === "");
+  b.dataset.tip = !s || s instanceof Promise ? "Liked Songs  L"
+    : s.error === "again" || s.error === "signin" ? "Sign in to Spotify again in Settings to use Liked Songs"
+    : s.error ? "Couldn't reach Spotify"
+    : s.id === "" ? "Not on Spotify"
+    : on ? "In Liked Songs (again to take out)  L" : "Add to Liked Songs  L";
+}
+
+async function likeSong() {
+  const g = current();
+  if (!g || !g.track.title || $("like").hidden) return;
+  const k = `${g.track.title}\n${g.track.artist}`, s = spotifyLikes.get(k);
+  if (!s || s instanceof Promise || !s.id) return;
+  const on = !s.liked;
+  spotifyLikes.set(k, { id: s.id, liked: on });
+  if (on) chosen($("like"));
+  render();
+  const r = await vow.set_spotify_like(s.id, on).catch(() => "failed");
+  if (r) { spotifyLikes.set(k, r === "again" || r === "signin" ? { error: r } : { id: s.id, liked: s.liked }); render(); }
+}
+
 // A saved song's album art, kept with it; read once per song
 const covers = new Map();
 function coverOf(x) { return thumb(x, "cover"); }   // art.js
@@ -990,6 +1028,7 @@ $("library-close").onclick = () => { $("library").hidden = true; };
 $("retry").onclick = connect;
 $("keep").onclick = keepSong;
 $("nope").onclick = dislikeSong;
+$("like").onclick = likeSong;
 vow.disliked().then(l => { dislikedSongs = l; render(); }).catch(() => {});
 $("saved-open").onclick = () => { for (const id of overlays) $(id).hidden = id !== "saved"; $("exported").hidden = true; renderSaved(); };
 $("saved-close").onclick = () => { $("saved").hidden = true; };
@@ -1011,6 +1050,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowLeft" && !$("prev").disabled) $("prev").click();
   if (e.key === "ArrowRight" && !$("next").disabled) $("next").click();
   if ((e.key === "+" || e.key === "=") && !$("keep").hidden) keepSong();
+  if ((e.key === "l" || e.key === "L") && !e.metaKey && !e.ctrlKey) likeSong();
   if ((e.key === "-" || e.key === "_") && !$("nope").hidden) dislikeSong();
   if ((e.key === "n" || e.key === "N") && !$("notes-open").hidden) $("notes-open").click();
   if ((e.key === "p" || e.key === "P") && !$("playlist-open").hidden) $("playlist-open").click();

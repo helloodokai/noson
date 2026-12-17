@@ -181,7 +181,7 @@ $("stats-close").onclick = () => { $("stats").hidden = true; };
 
 // ---------- playing songs on a speaker (through Spotify, with your own key) ----------
 
-let spotifyAccount = "nokey", signIn = null;
+let signIn = null;
 async function showSpotifyKey() {
   const a = spotifyAccount = await vow.spotify_account().catch(() => "nokey");
   const keyed = a === "out" || a === "in";
@@ -191,8 +191,10 @@ async function showSpotifyKey() {
   $("spotify-sign-in").hidden = a !== "out";
   $("spotify-sign-in").textContent = signIn ? "Stop waiting" : "Sign in to Spotify";
   $("spotify-sign-out").hidden = a !== "in";
-  if (a === "in") $("spotify-said").textContent = "Your playlists are under Favourites.";
+  if (a === "in") $("spotify-said").textContent = "Your playlists are under Favourites, and the heart beside a song adds it to Liked Songs.";
   else if (signIn) $("spotify-said").textContent = "Waiting for Spotify in your browser…";
+  spotifyLikes.clear();
+  render();
 }
 
 function stopSignIn(said) {
@@ -236,6 +238,7 @@ $("spotify-connect").onclick = async () => {
 };
 $("spotify-disconnect").onclick = async () => { await vow.disconnect_spotify().catch(() => false); spotifyLists = null; showSpotifyKey(); };
 $("settings-open").addEventListener("click", showSpotifyKey);
+vow.spotify_account().then(a => { spotifyAccount = a; render(); }).catch(() => {});
 
 // ---------- your Spotify playlists, under Favourites; one tap plays one in the room on screen ----------
 
