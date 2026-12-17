@@ -317,10 +317,10 @@ function roomTile(r, g) {
   tile.append(name);
   const row = el("div", "row");
   row.append(el("span", "vol", String(r.volume)));
-  const mute = el("button", "mute", r.muted ? "Muted" : "Mute");
-  mute.onpointerdown = e => e.stopPropagation();
-  mute.onclick = () => { r.muted = !r.muted; renderHouse(); act(vow.set_mute(r.host, r.muted)); };
-  const tune = el("button", "mute eq-btn", "EQ");
+  const mute = muteButton(r, "mute", tile);
+  const tune = el("button", "eq-btn" + (eqState.room?.id === r.id && !$("eq").hidden ? " on" : ""));
+  tune.innerHTML = TUNE_ICON;
+  tune.dataset.tip = "Bass, treble and loudness";
   tune.setAttribute("aria-label", `${r.name}'s bass, treble and loudness`);
   tune.onpointerdown = e => e.stopPropagation();
   tune.onclick = () => ($("eq").hidden || eqState.room?.id !== r.id ? openEq(r, tune) : closeEq());
@@ -339,6 +339,37 @@ function roomTile(r, g) {
   }
   tile.onpointerdown = e => startDrag(e, tile, r, g);
   return tile;
+}
+
+// A room's mute: the speaker's waves give way to a cross as it goes quiet, and come back. It changes in place,
+// so the move is seen, and the speakers' answer waits a moment so a slow speaker cannot undo it.
+const MUTE_ICON = '<svg class="icon mute-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>' +
+  '<g class="waves"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></g>' +
+  '<g class="cross"><path d="m16 9.5 5 5"/><path d="m21 9.5-5 5"/></g></svg>';
+// The EQ: three faders whose knobs slide when pointed at, and stay moved while the room's sound is open
+const TUNE_ICON = '<svg class="icon tune-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="rails" d="M6 3v18M12 3v18M18 3v18"/>' +
+  '<path class="knob k1" d="M4 14h4"/><path class="knob k2" d="M10 8h4"/><path class="knob k3" d="M16 16h4"/></svg>';
+
+function muteLabel(b, r) {
+  b.dataset.tip = r.muted ? "Unmute" : "Mute";
+  b.setAttribute("aria-label", `${r.muted ? "Unmute" : "Mute"} ${r.name}`);
+  b.setAttribute("aria-pressed", String(r.muted));
+}
+
+function muteButton(r, cls, holder) {
+  const b = el("button", cls);
+  b.innerHTML = MUTE_ICON;
+  muteLabel(b, r);
+  b.onpointerdown = e => e.stopPropagation();
+  b.onclick = () => {
+    const now = (groupOf(r.id) && groupOf(r.id).rooms.find(x => x.id === r.id)) || r;
+    now.muted = !now.muted;
+    hold(`mute:${r.id}`);
+    holder.classList.toggle("muted", now.muted);
+    muteLabel(b, now);
+    act(vow.set_mute(r.host, now.muted));
+  };
+  return b;
 }
 
 // A group's label: its cover and what it is playing, so a group reads as one thing; a click puts it on screen.
@@ -441,8 +472,7 @@ function roomRow(r, g) {
     hold(`room:${r.id}`);
     if (evenGroup(g)) setEven(g, r.volume); else sendRoom(r.host, r.volume);
   };
-  const mute = el("button", "rmute", r.muted ? "Muted" : "Mute");
-  mute.onclick = () => { r.muted = !r.muted; hold(`room:${r.id}`); act(vow.set_mute(r.host, r.muted)); roomsDrawn = ""; renderRooms(); };
+  const mute = muteButton(r, "rmute", row);
   // moving a room: the system picker lists the other groups, and "On its own" when it has company
   const move = el("select", "rmove");
   move.setAttribute("aria-label", `Move ${r.name}`);
@@ -466,7 +496,7 @@ function renderRooms() {
       const vol = row.querySelector("input");
       if (document.activeElement !== vol) { vol.value = r.volume; fill(vol); row.querySelector(".rvol").textContent = r.volume; }
       row.classList.toggle("muted", r.muted);
-      row.querySelector(".rmute").textContent = r.muted ? "Muted" : "Mute";
+      muteLabel(row.querySelector(".rmute"), r);
     }
     for (const box of $("room-list").children) box.classList.toggle("focus", box.dataset.group === focus);
     return;
@@ -581,6 +611,14 @@ function renderSaved() {
   $("days").replaceChildren(...out);
 }
 
+// A choice just made gives its icon a little jump (only when made, never when a saved song comes round again)
+function chosen(b) {
+  b.classList.remove("chosen");
+  void b.offsetWidth;
+  b.classList.add("chosen");
+  b.addEventListener("animationend", () => b.classList.remove("chosen"), { once: true });
+}
+
 // The plus turns to a tick once the song is saved.
 function showKept(kept) {
   $("keep").querySelector("use").setAttribute("href", kept ? "#i-check" : "#i-plus");
@@ -592,7 +630,7 @@ function keepSong() {
   const g = current();
   if (!g || !g.track.title) return;
   const t = g.track;
-  $("keep").classList.add("kept"); showKept(true);
+  $("keep").classList.add("kept"); showKept(true); chosen($("keep"));
   const art = picture(t.art);
   covers.delete(`${t.title}\n${t.artist}`);
   dislikedSongs = dislikedSongs.filter(x => !(x.title === t.title && x.artist === t.artist));
@@ -607,6 +645,7 @@ function dislikeSong() {
   if (!g || !g.track.title) return;
   const t = g.track, on = !isDisliked(t);
   $("nope").classList.toggle("on", on);
+  if (on) chosen($("nope"));
   if (on) savedSongs = savedSongs.filter(x => !(x.title === t.title && x.artist === t.artist));
   act(vow.set_disliked(stamp(), t.title, t.artist, t.album === t.source ? "" : t.album, t.source, on)
     .then(async l => { dislikedSongs = l; if (on) savedSongs = await vow.songs().catch(() => savedSongs); render(); }));
@@ -746,7 +785,7 @@ function take(h) {
     for (const r of g.rooms) {
       const old = home && groupOf(r.id) && groupOf(r.id).rooms.find(x => x.id === r.id);
       if (old && (!r.answered || held(`room:${r.id}`))) r.volume = old.volume;
-      if (old && !r.answered) r.muted = old.muted;
+      if (old && (!r.answered || held(`mute:${r.id}`))) r.muted = old.muted;
     }
   }
   home = h;

@@ -6,6 +6,8 @@ const eqState = { room: null, at: null, eq: null, sending: {} };
 async function openEq(r, button) {
   const panel = $("eq");
   Object.assign(eqState, { room: r, at: button, eq: null });
+  for (const b of document.querySelectorAll(".eq-btn.on")) b.classList.remove("on");
+  button.classList.add("on");
   panel.hidden = false;
   renderEq();
   place();
@@ -15,7 +17,10 @@ async function openEq(r, button) {
   renderEq();
 }
 
-function closeEq() { $("eq").hidden = true; eqState.room = null; }
+function closeEq() {
+  $("eq").hidden = true; eqState.room = null;
+  for (const b of document.querySelectorAll(".eq-btn.on")) b.classList.remove("on");
+}
 
 // beside the room's tile, kept on screen
 function place() {
