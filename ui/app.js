@@ -341,15 +341,12 @@ function roomTile(r, g) {
   return tile;
 }
 
-// A room's mute: the speaker's waves give way to a cross as it goes quiet, and come back. It changes in place,
-// so the move is seen, and the speakers' answer waits a moment so a slow speaker cannot undo it.
-const MUTE_ICON = '<svg class="icon mute-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/>' +
-  '<g class="waves"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></g>' +
-  '<g class="cross"><path d="m16 9.5 5 5"/><path d="m21 9.5-5 5"/></g></svg>';
 // The EQ: three faders whose knobs slide when pointed at, and stay moved while the room's sound is open
 const TUNE_ICON = '<svg class="icon tune-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="rails" d="M6 3v18M12 3v18M18 3v18"/>' +
   '<path class="knob k1" d="M4 14h4"/><path class="knob k2" d="M10 8h4"/><path class="knob k3" d="M16 16h4"/></svg>';
 
+// A room's mute (its icon is MUTE_ICON, icons.js): it changes in place, so the move is seen, and the speakers'
+// answer waits a moment so a slow speaker cannot undo it.
 function muteLabel(b, r) {
   b.dataset.tip = r.muted ? "Unmute" : "Mute";
   b.setAttribute("aria-label", `${r.muted ? "Unmute" : "Mute"} ${r.name}`);

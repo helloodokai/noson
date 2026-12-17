@@ -1,0 +1,19 @@
+/* What the window and the menu bar share: the easing, the tooltip label (tips.js) and the mute icon (icons.js). */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); }
+/* tooltips (tips.js): a small dark label, placed under or over its thing; it glides from one to the next */
+.tip { position: fixed; left: 0; top: 0; z-index: 100; display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 7px;
+       white-space: nowrap; pointer-events: none; font-size: 11.5px; font-weight: 500; letter-spacing: .01em; color: #fff;
+       background: rgba(18, 18, 22, .92); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .08);
+       opacity: 0; transform: translateY(-3px) scale(.97); transition: opacity .15s, transform .18s var(--ease); }
+.tip.above { transform: translateY(3px) scale(.97); }
+.tip.on { opacity: 1; transform: none; transition: opacity .15s, transform .18s var(--ease), left .2s var(--ease), top .2s var(--ease); }
+.tip kbd { font: inherit; font-size: 10.5px; min-width: 17px; padding: 0 5px; border-radius: 4px; text-align: center;
+           background: rgba(255, 255, 255, .13); color: rgba(255, 255, 255, .78); }
+/* a room's mute: the speaker's waves give way to a cross as it goes quiet */
+.mute-icon .waves, .mute-icon .cross path { transition: opacity .25s var(--ease), transform .35s var(--ease), stroke-dashoffset .3s var(--ease); }
+.mute-icon .waves { transform-box: fill-box; transform-origin: left center; }
+.mute-icon .cross path { stroke-dasharray: 8; stroke-dashoffset: 8; }
+.muted .mute-icon .waves { opacity: 0; transform: scale(.4); }
+.muted .mute-icon .cross path { stroke-dashoffset: 0; }
+.muted .mute-icon .cross path + path { transition-delay: .07s; }
+@media (prefers-reduced-motion: reduce) { .tip, .tip.on, .mute-icon * { transition-duration: .01s; } }
