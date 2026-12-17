@@ -173,12 +173,27 @@ pub fn liked_check_url(id: str) -> str uses Alloc
     return f"https://api.spotify.com/v1/me/library/contains?uris={url_encode(f"spotify:track:{id}")}";
 }
 
-// What the page is told about a song and Liked Songs: its Spotify id ("" if not found) and whether it is in.
-pub fn liked_json(id: str, liked: bool) -> str uses Alloc
-  example liked_json("b2", true) == "{\"id\":\"b2\",\"liked\":true}"
-  example liked_json("", false) == "{\"id\":\"\",\"liked\":false}"
+// Spotify's answer to liked_check_url: [true] or [false], spaced as it likes.
+pub fn says_liked(answer: str) -> bool uses Alloc
+  example says_liked("[true]")
+  example says_liked("[ true ]")
+  example says_liked("[ false ]") == false
+  example says_liked("") == false
 {
-    return f"{{\"id\":{json_quote(id)},\"liked\":{liked}}}";
+    return answer.replace(" ", "").replace("\n", "").trim() == "[true]";
+}
+
+// A song and Liked Songs: its Spotify id ("" if Spotify doesn't have it), whether it is in, and why not known:
+// error "signin" (not signed in), "again" (signed in before Noson could see Liked Songs) or "failed" (Spotify
+// didn't answer; asked again next time), else "".
+pub struct SpotifyLike { id: str, liked: bool, error: str, }
+
+// The same as the JSON the page gets (main's loop answers with it, for a call whose pub fn returns SpotifyLike).
+pub fn liked_json(id: str, liked: bool, error: str) -> str uses Alloc
+  example liked_json("b2", true, "") == "{\"id\":\"b2\",\"liked\":true,\"error\":\"\"}"
+  example liked_json("", false, "again") == "{\"id\":\"\",\"liked\":false,\"error\":\"again\"}"
+{
+    return f"{{\"id\":{json_quote(id)},\"liked\":{liked},\"error\":{json_quote(error)}}}";
 }
 
 // The body that makes a private playlist.

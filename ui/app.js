@@ -730,6 +730,7 @@ function askLikes() {
     vow.spotify_liked(t.title, t.artist).catch(() => ({ error: "failed" })).then(r => {
       likesAsking--;
       spotifyLikes.set(likeKey(t), r);
+      if (r.error === "failed") setTimeout(() => { if (spotifyLikes.get(likeKey(t)) === r) spotifyLikes.delete(likeKey(t)); }, 60000);
       done(r);
       paintLikes(likeKey(t));
       askLikes();
@@ -745,7 +746,7 @@ function paintLike(b, s, key) {
   b.setAttribute("aria-pressed", String(on));
   b.disabled = Boolean(asked && s.id === "");
   b.dataset.tip = !asked ? `Liked Songs${key}`
-    : s.error === "again" || s.error === "signin" ? "Sign in to Spotify again in Settings to use Liked Songs"
+    : s.error === "again" || s.error === "signin" ? "Sign in to Spotify again to use Liked Songs (opens Settings)"
     : s.error ? "Couldn't reach Spotify"
     : s.id === "" ? "Not on Spotify"
     : on ? `In Liked Songs (again to take out)${key}` : `Add to Liked Songs${key}`;
@@ -780,6 +781,7 @@ function likeButton(t) {
 
 async function toggleLike(t, b) {
   const k = likeKey(t), s = spotifyLikes.get(k);
+  if (s && (s.error === "again" || s.error === "signin")) { openSettings(); return; }
   if (!s || s instanceof Promise || !s.id) return;
   const on = !s.liked;
   spotifyLikes.set(k, { id: s.id, liked: on });

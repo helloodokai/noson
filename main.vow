@@ -509,10 +509,9 @@ pub fn play_spotify_list(host: str, coordinator: str, id: str, name: str) -> boo
 
 pub struct MadeList { added: i64, missing: i64, url: str, error: str, }
 
-// Whether a song is in the signed-in person's Liked Songs on Spotify: {"id", "liked"} (id "" if Spotify doesn't
-// have it), or {"error": "signin" or "again"}.
+// Whether a song is in the signed-in person's Liked Songs on Spotify (see SpotifyLike).
 // The loop in main asks Spotify (see web lookups below); this answers only if a call reaches it some other way.
-pub fn spotify_liked(title: str, artist: str) -> str uses Alloc { return liked_json("", false); }
+pub fn spotify_liked(title: str, artist: str) -> SpotifyLike { return SpotifyLike { id: "", liked: false, error: "", }; }
 
 // Puts a song (by its Spotify id, from spotify_liked) in the signed-in person's Liked Songs, or takes it out.
 // "" once done, else "signin" (not signed in), "again" (signed in before Noson could like songs) or what Spotify said.
@@ -1910,7 +1909,7 @@ fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, 
     if name == "spotify_liked" {
         if title.len == 0 { reply_error(call, "spotify_liked needs a title"); return answered(l); }
         let job = fetch_spotify_token();
-        if job == 0 { reply(call, "{\"error\":\"signin\"}"); }
+        if job == 0 { reply(call, liked_json("", false, "signin")); }
         return wait_for(job, l);
     }
     // pictures
@@ -1927,25 +1926,27 @@ fn step_liked(e: LoopEvent, was: Lookup, ok: bool) -> Next uses Secret, Ui, Net,
     var l = was;
     if l.step == 1 {
         l.token = json_str(e.text, "access_token", "");
-        if not ok or l.token.len == 0 { reply(l.call, "{\"error\":\"signin\"}"); return answered(l); }
+        if not ok or l.token.len == 0 { reply(l.call, liked_json("", false, "signin")); return answered(l); }
         let renewed = json_str(e.text, "refresh_token", "");
         if renewed.len > 0 { keychain_set("SPOTIFY_REFRESH", renewed); }
-        if not has_scope(json_str(e.text, "scope", ""), "user-library-read") { reply(l.call, "{\"error\":\"again\"}"); return answered(l); }
+        if not has_scope(json_str(e.text, "scope", ""), "user-library-read") { reply(l.call, liked_json("", false, "again")); return answered(l); }
         l.step = 2;
         let job = fetch_spotify(spotify_search_url(l.title, l.artist), l.token);
-        if job == 0 { reply(l.call, liked_json("", false)); }
+        if job == 0 { reply(l.call, liked_json("", false, "failed")); }
         return wait_for(job, l);
     }
     if l.step == 2 {
         let id = spotify_pick(e.text, l.artist);
-        if not ok or id.len == 0 { reply(l.call, liked_json("", false)); return answered(l); }
+        if not ok { reply(l.call, liked_json("", false, "failed")); return answered(l); }   // ask again next time
+        if id.len == 0 { reply(l.call, liked_json("", false, "")); return answered(l); }
         l.found = id;
         l.step = 3;
         let job = fetch_spotify(liked_check_url(id), l.token);
-        if job == 0 { reply(l.call, liked_json(id, false)); }
+        if job == 0 { reply(l.call, liked_json(id, false, "failed")); }
         return wait_for(job, l);
     }
-    reply(l.call, liked_json(l.found, ok and e.text.trim() == "[true]"));
+    if not ok { reply(l.call, liked_json(l.found, false, "failed")); return answered(l); }
+    reply(l.call, liked_json(l.found, says_liked(e.text), ""));
     return answered(l);
 }
 
