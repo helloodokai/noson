@@ -38,9 +38,7 @@ const mediaVolume = step => { const g = current(); if (g) groupVolume(Number($("
 const mediaMute = () => {
   const g = current();
   if (!g) return;
-  const on = !g.rooms.every(r => r.muted);
-  for (const r of g.rooms) { r.muted = on; act(vow.set_mute(r.host, on)); }
-  render();
+  muteRooms(g.rooms, !allMuted(g.rooms));
 };
 
 addEventListener("keydown", e => {

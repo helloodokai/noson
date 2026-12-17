@@ -1,0 +1,55 @@
+// Small pure helpers for the web lookups main.vow answers later (see "web lookups" there): which host a link is
+// on, and a picture's bytes as a data: URL the page can show.
+
+// "https://a.example.com:8080/x?y" -> "a.example.com"; "" if it is not a web link.
+pub fn web_host(url: str) -> str uses Alloc
+  example web_host("https://is3-ssl.mzstatic.com/image/thumb/x.jpg") == "is3-ssl.mzstatic.com"
+  example web_host("http://a.b:8080/x") == "a.b"
+  example web_host("https://upload.wikimedia.org") == "upload.wikimedia.org"
+  example web_host("ftp://x/y") == ""
+{
+    var rest = "";
+    if url.starts_with("https://") { rest = url[8..url.len]; }
+    else if url.starts_with("http://") { rest = url[7..url.len]; }
+    else { return ""; }
+    var end = rest.len;
+    let slash = rest.find("/");
+    if slash >= 0 { end = slash; }
+    let colon = rest.find(":");
+    if colon >= 0 and colon < end { end = colon; }
+    let q = rest.find("?");
+    if q >= 0 and q < end { end = q; }
+    return rest[0..end];
+}
+
+// Whether host is one of hosts.
+pub fn one_of(host: str, hosts: List[str]) -> bool
+  example one_of("a", list_of(["b", "a"]))
+  example not one_of("", list_of(["b", "a"]))
+{
+    for h in hosts { if h == host { return true; } }
+    return false;
+}
+
+// What kind of picture these bytes are, from their first few; JPEG if they do not say.
+pub fn image_kind(bytes: str) -> str uses Alloc
+  example image_kind("\x89PNG\r\n") == "image/png"
+  example image_kind("GIF89a") == "image/gif"
+  example image_kind("RIFF1234WEBPVP8") == "image/webp"
+  example image_kind("\xff\xd8\xff") == "image/jpeg"
+{
+    if bytes.starts_with("\x89PNG") { return "image/png"; }
+    if bytes.starts_with("GIF8") { return "image/gif"; }
+    if bytes.len >= 12 and bytes.starts_with("RIFF") and bytes[8..12] == "WEBP" { return "image/webp"; }
+    return "image/jpeg";
+}
+
+// A picture that arrived as a data: URL; "" if it did not arrive.
+pub fn picture_url(ok: bool, code: i64, bytes: str) -> str uses Alloc
+  example picture_url(true, 200, "GIF89a") == "data:image/gif;base64,R0lGODlh"
+  example picture_url(true, 404, "GIF89a") == ""
+  example picture_url(false, 0, "") == ""
+{
+    if not ok or code < 200 or code >= 300 or bytes.len == 0 { return ""; }
+    return f"data:{image_kind(bytes)};base64,{base64_encode(bytes)}";
+}

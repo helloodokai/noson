@@ -134,6 +134,7 @@ function render() {
   renderNow();
   if (!drag) renderHouse();
   renderRooms();
+  syncMutes();
   if (!$("library").hidden) renderLibrary();
   if (!$("saved").hidden) renderSaved();
   if (typeof mediaSync === "function") mediaSync();   // mediakeys.js
@@ -369,6 +370,58 @@ function muteButton(r, cls, holder) {
   return b;
 }
 
+// Mutes or unmutes several rooms together (a group, or every room): each changes in place, held until the
+// speakers catch up, and the speakers are told all at once.
+function muteRooms(rooms, muted) {
+  for (const r of rooms) {
+    r.muted = muted;
+    hold(`mute:${r.id}`);
+    for (const n of document.querySelectorAll(`[data-room="${r.id}"]`)) {
+      n.classList.toggle("muted", muted);
+      const b = n.querySelector(".mute, .rmute");
+      if (b) muteLabel(b, r);
+    }
+  }
+  syncMutes();
+  act(vow.set_mutes(rooms.map(r => r.host).join(","), muted));
+}
+
+const everyRoom = () => home ? home.groups.flatMap(g => g.rooms) : [];
+const allMuted = rooms => rooms.length > 0 && rooms.every(r => r.muted);
+
+// The mute for a whole group (one of two rooms or more): on when every room in it is muted.
+function groupMuteLabel(b, g) {
+  const on = allMuted(g.rooms);
+  b.classList.toggle("muted", on);
+  b.dataset.tip = on ? "Unmute this group" : "Mute this group";
+  b.setAttribute("aria-label", `${on ? "Unmute" : "Mute"} ${g.rooms.map(r => r.name).join(", ")}`);
+  b.setAttribute("aria-pressed", String(on));
+}
+function groupMute(g) {
+  if (g.rooms.length < 2) return null;
+  const b = el("button", "gmute");
+  b.innerHTML = MUTE_ICON;
+  b.dataset.mutes = g.id;
+  groupMuteLabel(b, g);
+  b.onpointerdown = e => e.stopPropagation();
+  b.onclick = e => { e.stopPropagation(); muteRooms(g.rooms, !allMuted(g.rooms)); };
+  return b;
+}
+
+// Every mute that covers more than one room, drawn from the rooms as they are now
+function syncMutes() {
+  for (const b of document.querySelectorAll("[data-mutes]")) {
+    const g = home.groups.find(x => x.id === b.dataset.mutes);
+    if (g) groupMuteLabel(b, g);
+  }
+  const all = $("mute-all"), on = allMuted(everyRoom());
+  all.classList.toggle("muted", on);
+  all.dataset.tip = on ? "Unmute every room  M" : "Mute every room  M";
+  all.setAttribute("aria-label", on ? "Unmute every room" : "Mute every room");
+  all.setAttribute("aria-pressed", String(on));
+}
+function muteAll() { const rooms = everyRoom(); if (rooms.length) muteRooms(rooms, !allMuted(rooms)); }
+
 // A group's label: its cover and what it is playing, so a group reads as one thing; a click puts it on screen.
 function groupHead(g) {
   const head = el("button", "ghead");
@@ -439,6 +492,8 @@ function renderHouse() {
     top.append(groupHead(g));
     const even = evenOut(g);
     if (even) top.append(even);
+    const mute = groupMute(g);
+    if (mute) top.append(mute);
     box.append(top);
     const tiles = el("div", "tiles");
     g.rooms.forEach(r => tiles.append(roomTile(r, g)));
@@ -496,6 +551,7 @@ function renderRooms() {
       muteLabel(row.querySelector(".rmute"), r);
     }
     for (const box of $("room-list").children) box.classList.toggle("focus", box.dataset.group === focus);
+    syncMutes();
     return;
   }
   roomsDrawn = roomsShape();
@@ -510,8 +566,9 @@ function renderRooms() {
     head.append(el("span", "rplaying", g.track.title ? `${g.track.title}${g.track.artist ? " · " + g.track.artist : ""}` : "Nothing playing"));
     head.append(el("span", "rshow", g.id === focus ? "Showing" : "Show"));
     head.onclick = () => { focus = g.id; $("rooms").hidden = true; render(); };
-    const even = evenOut(g);
-    box.append(head, ...(even ? [even] : []), ...g.rooms.map(r => roomRow(r, g)));
+    const tools = el("div", "rtools");
+    for (const b of [evenOut(g), groupMute(g)]) if (b) tools.append(b);
+    box.append(head, ...(tools.children.length ? [tools] : []), ...g.rooms.map(r => roomRow(r, g)));
     return box;
   }));
 }
@@ -925,6 +982,8 @@ $("time").onclick = e => {
   act(vow.seek(g.host, s));
 };
 $("library-open").onclick = () => { for (const id of overlays) $(id).hidden = id !== "library"; renderLibrary(); };
+$("mute-all").innerHTML = MUTE_ICON;
+$("mute-all").onclick = muteAll;
 $("rooms-open").onclick = () => { for (const id of overlays) $(id).hidden = id !== "rooms"; renderRooms(); };
 $("rooms-close").onclick = () => { $("rooms").hidden = true; };
 $("library-close").onclick = () => { $("library").hidden = true; };
@@ -946,6 +1005,7 @@ document.addEventListener("keydown", e => {
   if (e.key === " ") { e.preventDefault(); toggle(); }
   if (e.key === "ArrowUp") { e.preventDefault(); groupVolume(Number($("gvol").value) + 2); }
   if (e.key === "ArrowDown") { e.preventDefault(); groupVolume(Number($("gvol").value) - 2); }
+  if (e.key === "m" || e.key === "M") muteAll();
   const open = overlays.some(id => !$(id).hidden);              // these act on the song, so only on its screen
   if (open) return;
   if (e.key === "ArrowLeft" && !$("prev").disabled) $("prev").click();

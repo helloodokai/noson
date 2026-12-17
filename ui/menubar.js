@@ -48,24 +48,43 @@ function slider(value, label, send) {
   return r;
 }
 
-// A room's mute: it changes in place so its icon can move, and holds until the speakers have caught up
+const allMuted = rooms => rooms.length > 0 && rooms.every(r => r.muted);
+
+// A mute for one room or several (a group, every room): on when all of them are muted. Its tip says which.
+function muteLabel(b, rooms, what) {
+  const on = allMuted(rooms);
+  b.classList.toggle("muted", on);
+  b.dataset.tip = `${on ? "Unmute" : "Mute"}${what ? " " + what : ""}`;
+  b.setAttribute("aria-label", `${on ? "Unmute" : "Mute"} ${what || rooms.map(r => r.name).join(", ")}`);
+  b.setAttribute("aria-pressed", String(on));
+}
+
+// Mutes or unmutes rooms together, holding until the speakers have caught up
+function setMuted(rooms, on) {
+  for (const r of rooms) { r.muted = on; hold(`mute:${r.id}`, on); }
+  vow.set_mutes(rooms.map(r => r.host).join(","), on);
+}
+
+// A room's mute: it changes in place so its icon can move
 function mute(r, holder) {
   const b = el("button", "icon-btn mute");
   b.innerHTML = MUTE_ICON;
-  const label = () => { b.dataset.tip = r.muted ? "Unmute" : "Mute"; b.setAttribute("aria-label", `${b.dataset.tip} ${r.name}`); };
-  label();
+  muteLabel(b, [r], "");
   b.onclick = () => {
-    r.muted = !r.muted;
-    hold(`mute:${r.id}`, r.muted);
+    setMuted([r], !r.muted);
     holder.classList.toggle("muted", r.muted);
-    label();
-    vow.set_mute(r.host, r.muted);
+    muteLabel(b, [r], "");
+    syncAll();
   };
   return b;
 }
 
+// Every room's mute, in the footer
+function syncAll() { muteLabel($("mute-all"), house.flatMap(g => g.rooms), "every room"); }
+
 function roomRow(r) {
   const row = el("div", "room" + (r.muted ? " muted" : ""));
+  row.dataset.id = r.id;
   const num = el("span", "num", String(r.volume));
   row.append(el("span", "name", r.name),
     slider(r.volume, `${r.name} volume`, v => { num.textContent = v; hold(`room:${r.id}`, v); vow.set_volume(r.host, v); }),
@@ -75,6 +94,7 @@ function roomRow(r) {
 
 function card(g) {
   const on = playing(g), solo = g.rooms.length === 1;
+  const rows = solo ? [] : g.rooms.map(roomRow);
   const box = el("div", "group" + (on ? " playing" : "") + (open.has(g.id) && !solo ? " open" : "") + (solo && g.rooms[0].muted ? " muted" : ""));
   box.dataset.id = g.id;
   const cover = el("div", "cover");
@@ -115,12 +135,26 @@ function card(g) {
       more.setAttribute("aria-expanded", String(open.has(g.id)));
     });
     more.setAttribute("aria-expanded", String(open.has(g.id)));
-    level.append(more);
+    const all = el("button", "icon-btn mute gmute");
+    all.innerHTML = MUTE_ICON;
+    muteLabel(all, g.rooms, "this group");
+    all.onclick = () => {
+      setMuted(g.rooms, !allMuted(g.rooms));
+      for (const row of rows) {
+        const r = g.rooms.find(x => x.id === row.dataset.id);
+        row.classList.toggle("muted", r.muted);
+        muteLabel(row.querySelector(".mute"), [r], "");
+      }
+      muteLabel(all, g.rooms, "this group");
+      drawn.set(g.id, shows(g));                                    // changed in place: no need to draw it again
+      syncAll();
+    };
+    level.append(more, all);
   }
   box.append(cover, text, transport, level);
   if (!solo) {
     const fold = el("div", "fold"), inner = el("div");
-    inner.append(...g.rooms.map(roomRow));
+    inner.append(...rows);
     fold.append(inner);
     box.append(fold);
   }
@@ -142,6 +176,7 @@ function draw() {
   });
   const now = [...$("groups").children];
   if (cards.length !== now.length || cards.some((c, i) => c !== now[i])) $("groups").replaceChildren(...cards);
+  syncAll();
 }
 
 // One at a time: Vow answers the page's calls in turn, so asking again before the last answer came back
@@ -180,5 +215,13 @@ async function connect() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });   // fresh as it opens
 }
 
+$("mute-all").innerHTML = MUTE_ICON;
+$("mute-all").onclick = () => {
+  const rooms = house.flatMap(g => g.rooms);
+  if (!rooms.length) return;
+  setMuted(rooms, !allMuted(rooms));
+  syncAll();
+  draw();
+};
 $("open").onclick = () => vowWindow.show();
 connect();

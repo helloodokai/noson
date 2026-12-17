@@ -797,6 +797,18 @@ select:disabled { opacity: .35; }
 .even:hover { color: rgb(var(--on)); background: rgba(var(--on), .1); }
 .rooms .even { justify-self: start; margin: 2px 0 4px 2px; }
 
+/* a group's mute (two rooms or more), and every room's in the top bar; red while muted */
+.gmute { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: rgba(var(--on), .6);
+         transition: color .2s, background .2s, transform .15s var(--ease); }
+.gmute svg.icon { width: 15px; height: 15px; stroke-width: 1.9; }
+.gmute:hover { color: rgb(var(--on)); background: rgba(var(--on), .1); }
+.gmute:active { transform: scale(.84); }
+.gmute.muted, .top .mute-all.muted { color: #ff6961; }
+.top .mute-all { margin-right: 8px; }
+.top .mute-all.muted { opacity: 1; }
+.rtools { display: flex; align-items: center; gap: 4px; margin: 2px 0 4px 2px; }
+.rtools .even { margin: 0; }
+
 /* each room's kind of speaker, beside its name */
 .room .name, .rname { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .room .name > span, .rname > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

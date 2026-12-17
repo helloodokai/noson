@@ -50,14 +50,14 @@ main::-webkit-scrollbar { display: none; }
 @keyframes flip { from { transform: scale(.4) rotate(-30deg); opacity: 0; } }
 
 /* the volume line: a slider, the number, and the room's mute (one room) or the way into its rooms (several) */
-.level { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 24px 24px; gap: 8px; align-items: center; padding-left: 2px; }
+.level { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: 24px; gap: 8px; align-items: center; padding-left: 2px; }
 .num { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .55; text-align: right; }
 .icon-btn { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; opacity: .6;
             transition: background .15s, opacity .15s, color .25s, transform .15s var(--ease); }
 .icon-btn:hover { opacity: 1; background: color-mix(in srgb, currentColor 11%, transparent); }
 .icon-btn:active { transform: scale(.84); }
 .icon-btn svg { width: 15px; height: 15px; }
-.group.muted > .level > .mute, .room.muted .mute { opacity: 1; color: #ff453a; }
+.group.muted > .level > .mute, .room.muted .mute, .mute.muted { opacity: 1; color: #ff453a; }
 .group.muted > .level > input, .room.muted input { opacity: .4; }
 .more svg { width: 13px; height: 13px; transition: transform .3s var(--ease); }
 .open .more svg { transform: rotate(90deg); }
@@ -80,8 +80,9 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 .room:first-child { margin-top: 4px; padding-top: 8px; border-top: .5px solid var(--line); }
 .room .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
 
-footer { border-top: .5px solid var(--line); padding: 6px 8px; }
-#open { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 7px 8px; border-radius: 7px; transition: background .15s, transform .15s var(--ease); }
+footer { border-top: .5px solid var(--line); padding: 6px 8px; display: flex; align-items: center; gap: 4px; }
+#mute-all { flex: none; width: 30px; height: 30px; margin-left: 2px; }
+#open { flex: 1; display: flex; justify-content: space-between; align-items: center; padding: 7px 8px; border-radius: 7px; transition: background .15s, transform .15s var(--ease); }
 #open:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 #open:active { transform: scale(.98); }
 #open .go { width: 12px; height: 12px; opacity: .45; transition: transform .25s var(--ease), opacity .2s; }

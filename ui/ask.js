@@ -58,7 +58,7 @@ async function doStep(s) {
       else { r.volume = s.level; hold(`room:${r.id}`); await vow.set_volume(r.host, s.level); }
       return true;
     case "mute": case "unmute":
-      r.muted = s.act === "mute"; hold(`room:${r.id}`);
+      r.muted = s.act === "mute"; hold(`mute:${r.id}`);
       return vow.set_mute(r.host, r.muted);
     case "play": return vow.play(g.host);
     case "pause": return vow.pause(g.host);

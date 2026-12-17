@@ -27,6 +27,7 @@ import "pictures";
 import "playlist";
 import "update";
 import "house";
+import "lookup";
 
 pub struct FavoriteCard { index: i64, title: str, art: str, }
 // A room's queue, and which of its tracks is playing (-1 when the room is playing something else, like the radio).
@@ -145,6 +146,9 @@ fn main() {
     var watching = 0;                        // the speaker the page last asked about, as ip_number gives it
     var resting = map(i64, i64);             // a speaker that did not answer -> when to ask it again (now_ns)
     var last = 0;                            // when the house was last read (now_ns)
+    var lookups = map(i64, Lookup);          // a page call waiting on the web -> what it asked and how far it got
+    var jobs = map(i64, i64);                // a web request -> the page call it is for
+    var slots = map(i64, i64);               // a web request for one of several pictures -> which one
     let tick = timer_every(2500);
     while true {
         arena {
@@ -155,8 +159,21 @@ fn main() {
             if e.kind == "call" and e.name == "state" {
                 call = e.id;
                 host = json_str(e.text, "speaker", "");
+            } else if e.kind == "call" and is_lookup(e.name) {
+                let n = start_lookup(e.id, e.name, e.text);
+                for i in 0..n.jobs.len { jobs.set(n.jobs[i], e.id); slots.set(n.jobs[i], n.slots[i]); }
+                if not n.done { lookups.set(e.id, Lookup { call: n.lookup.call, kind: keep(n.lookup.kind), title: keep(n.lookup.title), artist: keep(n.lookup.artist),
+                                                     link: keep(n.lookup.link), found: keep(n.lookup.found), step: n.lookup.step, left: n.lookup.left, asked: n.lookup.asked, }); }
             } else if e.kind == "call" {
                 let ran = run_call(e.id);
+            } else if e.kind == "http" and jobs.has(e.id) {
+                let asker = jobs.get(e.id);
+                let n = step_lookup(e, lookups.get(asker), slots.get_or(e.id, 0));
+                jobs.remove(e.id);
+                if slots.has(e.id) { slots.remove(e.id); }
+                for i in 0..n.jobs.len { jobs.set(n.jobs[i], asker); slots.set(n.jobs[i], n.slots[i]); }
+                if n.done { lookups.remove(asker); } else { lookups.set(asker, Lookup { call: n.lookup.call, kind: keep(n.lookup.kind), title: keep(n.lookup.title), artist: keep(n.lookup.artist),
+                                                     link: keep(n.lookup.link), found: keep(n.lookup.found), step: n.lookup.step, left: n.lookup.left, asked: n.lookup.asked, }); }
             } else if e.kind == "model" {
                 let sent = page_send(stream_piece(e.id, e.text));
             } else if e.kind == "model_end" {
@@ -234,6 +251,18 @@ pub fn set_even(hosts: str, volume: i64) -> bool
     var reqs = list(HttpRequest);
     for h in hosts.split(",") {
         if private_ip(h) { reqs.push(soap_request(h, Service.Rendering, "SetVolume", f"{zero()}<Channel>Master</Channel><DesiredVolume>{volume}</DesiredVolume>")); }
+    }
+    var ok = reqs.len > 0;
+    for r in http_all(reqs) { if not r.ok { ok = false; } }
+    return ok;
+}
+
+// Mutes or unmutes every speaker in hosts (addresses joined by commas) at once: a group, or every room.
+pub fn set_mutes(hosts: str, muted: bool) -> bool uses Net timeout 5 {
+    let m = if muted { "1" } else { "0" };
+    var reqs = list(HttpRequest);
+    for h in hosts.split(",") {
+        if private_ip(h) { reqs.push(soap_request(h, Service.Rendering, "SetMute", f"{zero()}<Channel>Master</Channel><DesiredMute>{m}</DesiredMute>")); }
     }
     var ok = reqs.len > 0;
     for r in http_all(reqs) { if not r.ok { ok = false; } }
@@ -676,19 +705,11 @@ pub fn clear_queue(host: str) -> bool requires private_ip(host) uses Net timeout
 
 // --- pictures from the internet, as data: URLs (the page has no network of its own) ---
 
-fn data_url(r: HttpResponse) -> str uses Alloc {
-    if not r.ok or r.body.len == 0 { return ""; }
-    var kind = http_header(r.headers, "content-type");
-    if not starts_with(kind, "image/") { kind = "image/jpeg"; }
-    return f"data:{kind};base64,{base64_encode(r.body)}";
-}
-
-// The album art at url ("" if it would not load).
-pub fn art(url: str) -> str
-  requires starts_with(url, "http://") or starts_with(url, "https://")
-  uses Net timeout 5
+// The album art at url ("" if it would not load). The loop in main fetches it (see web lookups below); this
+// answers only if a call reaches it some other way, with nothing.
+pub fn art(url: str) -> str uses Alloc
 {
-    return data_url(http_request("GET", url, list(str), ""));
+    return "";
 }
 
 // --- what this app keeps on this computer ---
@@ -744,7 +765,7 @@ pub fn songs() -> List[Song] uses Env, Fs(read) {
     return songs_from_csv(try_read_file(songs_file(), ""));
 }
 
-fn keep(all: List[Song]) -> List[Song] uses Env, Fs(write) {
+fn keep_songs(all: List[Song]) -> List[Song] uses Env, Fs(write) {
     make_dir(config_dir());
     write_file(songs_file(), songs_csv(all));
     return all;
@@ -770,28 +791,26 @@ pub fn save_song(saved: str, title: str, artist: str, album: str, source: str, c
     keep_disliked(without_song(disliked(), s));                 // a song saved is no longer disliked
     if all.len > 0 and same_song(all[all.len - 1], s) { return all; }
     all.push(s);
-    return keep(all);
+    return keep_songs(all);
 }
 
 // A saved song's album art (a data: URL), or "" if there is none. Found once with Apple's music search and
 // kept; if that finds nothing, the picture the speaker showed when it was saved.
-pub fn cover(title: str, artist: str) -> str
-  uses Env, Fs, Net("itunes.apple.com", "is1-ssl.mzstatic.com", "is2-ssl.mzstatic.com", "is3-ssl.mzstatic.com",
-                   "is4-ssl.mzstatic.com", "is5-ssl.mzstatic.com") timeout 10
+// The loop in main asks Apple when nothing is kept yet (see web lookups below); this answers from what is kept.
+pub fn cover(title: str, artist: str) -> str uses Env, Fs(read)
   requires title.len > 0
 {
     let kept = try_read_file(cover_file(title, artist), "");
     if kept == "none" { return ""; }
-    if kept.len > 0 { return kept; }
-    var found = "";
-    let r = http_request("GET", cover_search_url(title, artist), list(str), "");
-    if r.ok {
-        let url = cover_from_search(r.body, artist);
-        if url.len > 0 { found = data_url(http_request("GET", url, list(str), "")); }
-    }
+    return kept;
+}
+
+// Keeps what the search found: the picture, or (asked and none) "none"; the speaker's picture stands in.
+fn keep_cover(title: str, artist: str, asked: bool, picture: str) -> str uses Env, Fs {
+    var found = picture;
     if found.len == 0 { found = try_read_file(speaker_cover_file(title, artist), ""); }
     make_dir(f"{config_dir()}/covers");
-    if r.ok and found.len == 0 { write_file(cover_file(title, artist), "none"); }   // asked, and there is none
+    if asked and found.len == 0 { write_file(cover_file(title, artist), "none"); }   // asked, and there is none
     if found.len > 0 { write_file(cover_file(title, artist), found); }
     return found;
 }
@@ -855,7 +874,7 @@ pub fn set_disliked(at: str, title: str, artist: str, album: str, source: str, o
         all.push(s);
         let saved = songs();
         let kept = without_song(saved, s);
-        if kept.len != saved.len { keep(kept); }
+        if kept.len != saved.len { keep_songs(kept); }
     }
     return keep_disliked(all);
 }
@@ -892,7 +911,7 @@ pub fn remove_song(index: i64) -> List[Song] uses Env, Fs
             remove_file(saved_card_file(all[index].title, all[index].artist));
         }
     }
-    return keep(rest);
+    return keep_songs(rest);
 }
 
 // Writes the list to Downloads as "Saved songs 2026-12-15.csv" (or .txt) and gives its path.
@@ -1485,12 +1504,9 @@ pub fn mood_songs_from(answer: str, near: str) -> List[PlaylistSong] uses Env, F
 
 // Whether MusicBrainz knows a song the model named: SONG_FOUND, SONG_MISSING, or SONG_UNCHECKED if it could not
 // say (the page asks at most once a second, as MusicBrainz asks).
-pub fn song_known(title: str, artist: str) -> i64 uses Net("musicbrainz.org") timeout 12
-  requires title.len > 0
-{
-    let agent = list_of([f"User-Agent: Noson/{version()} ( https://helloodokai.github.io/noson/ )", "Accept: application/json"]);
-    let r = http_request("GET", mb_search_url(title, artist), agent, "");
-    return mb_verdict(r.ok, r.body, artist);
+// The loop in main asks MusicBrainz (see web lookups below); this answers only if a call reaches it some other way.
+pub fn song_known(title: str, artist: str) -> i64 {
+    return SONG_UNCHECKED;
 }
 
 // Keeps finished notes and who wrote them, so the track's notes open at once next time; a saved song keeps them
@@ -1689,37 +1705,10 @@ pub fn install_update() -> bool uses Env, Proc {
 // --- pictures of the artist, from Wikipedia ---
 
 // Photos of the artist with their credits, kept after the first time.
-pub fn pictures(artist: str) -> List[Picture]
-  uses Env, Fs, Net("en.wikipedia.org", "upload.wikimedia.org", "thumb.wikimedia.org") timeout 30
-{
+// The loop in main asks Wikipedia when nothing is kept yet (see web lookups below); this answers from what is kept.
+pub fn pictures(artist: str) -> List[Picture] uses Env, Fs(read) {
     if artist.trim().len == 0 { return list(Picture); }
-    let file = pictures_file(track_key("", artist));
-    let kept = try_read_file(file, "");
-    if kept.len > 0 { return pictures_from_json(kept); }
-    let ua = list_of(["User-Agent: noson/1.0 (https://github.com/helloodokai/noson)"]);
-    let search = http_request("GET", search_url(artist), ua, "");
-    if not search.ok { return list(Picture); }                          // try again next time
-    let title = found_title(search.body, artist);
-    var found = list(Picture);
-    if title.len > 0 {
-        let lead = lead_image(search.body);
-        if lead.len > 0 { found.push(Picture { src: lead, caption: title, credit: "Wikipedia", }); }
-        let images = http_request("GET", images_url(title), ua, "");
-        if images.ok {
-            for p in article_pictures(images.body, artist, lead, 5) { found.push(p); }
-        }
-    }
-    var asks = list(HttpRequest);
-    for p in found { asks.push(HttpRequest { method: "GET", url: p.src, headers: ua, body: "", }); }
-    let got = http_all(asks);
-    var out = list(Picture);
-    for i in 0..found.len {
-        let src = data_url(got[i]);
-        if src.len > 0 { out.push(Picture { src: src, caption: found[i].caption, credit: found[i].credit, }); }
-    }
-    make_dir(f"{cache_dir()}/pictures");
-    write_file(file, pictures_json(out));
-    return out;
+    return pictures_from_json(try_read_file(pictures_file(track_key("", artist)), ""));
 }
 
 // --- clearing ---
@@ -1765,4 +1754,173 @@ pub fn clear(what: str) -> Kept uses Env, Fs, Secret
         remove_file(settings_file());
     }
     return kept();
+}
+
+// --- web lookups: pictures and checks the page asks for, answered when the web answers ---
+// The loop starts each request and goes on serving speakers; a slow site never holds up play, pause or volume.
+// start_lookup and step_lookup say what to wait on next (Next); the loop keeps track of which request is whose.
+
+// A page call waiting on the web: what it asked, how far it has got, and for pictures, how many are still coming.
+struct Lookup { call: i64, kind: str, title: str, artist: str, link: str, found: str, step: i64, left: i64, asked: bool, }
+
+// After a step: the lookup as it now stands, the requests it now waits on (with which picture each is), and
+// whether its call has been answered.
+struct Next { lookup: Lookup, jobs: List[i64], slots: List[i64], done: bool, }
+
+fn is_lookup(name: str) -> bool
+  example is_lookup("cover")
+  example not is_lookup("play")
+{
+    return name == "art" or name == "cover" or name == "pictures" or name == "song_known";
+}
+
+fn itunes_hosts() -> List[str] uses Alloc {
+    return list_of(["itunes.apple.com", "is1-ssl.mzstatic.com", "is2-ssl.mzstatic.com", "is3-ssl.mzstatic.com",
+                    "is4-ssl.mzstatic.com", "is5-ssl.mzstatic.com"]);
+}
+fn wiki_hosts() -> List[str] uses Alloc { return list_of(["en.wikipedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"]); }
+
+// Each request starts here, under its own hosts; 0 if the link is not on one of them.
+fn fetch_any(url: str) -> i64 uses Net, Alloc timeout 10 {
+    if web_host(url) == "" { return 0; }
+    return http_start("GET", url, list(str), "");
+}
+fn fetch_itunes(url: str) -> i64
+  uses Net("itunes.apple.com", "is1-ssl.mzstatic.com", "is2-ssl.mzstatic.com", "is3-ssl.mzstatic.com",
+           "is4-ssl.mzstatic.com", "is5-ssl.mzstatic.com"), Alloc timeout 10
+{
+    if not one_of(web_host(url), itunes_hosts()) { return 0; }
+    return http_start("GET", url, list(str), "");
+}
+fn fetch_wiki(url: str) -> i64 uses Net("en.wikipedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"), Alloc timeout 15 {
+    if not one_of(web_host(url), wiki_hosts()) { return 0; }
+    return http_start("GET", url, list_of(["User-Agent: noson/1.0 (https://github.com/helloodokai/noson)"]), "");
+}
+fn fetch_musicbrainz(title: str, artist: str) -> i64 uses Net("musicbrainz.org"), Alloc timeout 12 {
+    let agent = list_of([f"User-Agent: Noson/{version()} ( https://helloodokai.github.io/noson/ )", "Accept: application/json"]);
+    return http_start("GET", mb_search_url(title, artist), agent, "");
+}
+
+// Waiting on one request (or, if it could not start, answered already).
+fn wait_for(job: i64, l: Lookup) -> Next uses Alloc {
+    var jobs = list(i64);
+    var slots = list(i64);
+    if job != 0 { jobs.push(job); slots.push(0); }
+    return Next { lookup: l, jobs: jobs, slots: slots, done: job == 0, };
+}
+fn answered(l: Lookup) -> Next uses Alloc { return Next { lookup: l, jobs: list(i64), slots: list(i64), done: true, }; }
+
+// Starts a page call that needs the web, answering at once when the answer is kept already.
+fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, Alloc {
+    let title = json_str(args, "title", "");
+    let artist = json_str(args, "artist", "");
+    let l = Lookup { call: call, kind: keep(name), title: keep(title), artist: keep(artist), link: "", found: "", step: 1, left: 0, asked: false, };
+    if name == "art" {
+        let job = fetch_any(json_str(args, "url", ""));
+        if job == 0 { reply_error(call, "art needs a web link"); }
+        return wait_for(job, l);
+    }
+    if name == "song_known" {
+        if title.len == 0 { reply_error(call, "song_known needs a title"); return answered(l); }
+        return wait_for(fetch_musicbrainz(title, artist), l);
+    }
+    if name == "cover" {
+        if title.len == 0 { reply_error(call, "cover needs a title"); return answered(l); }
+        if try_read_file(cover_file(title, artist), "").len > 0 { reply(call, cover(title, artist)); return answered(l); }
+        let job = fetch_itunes(cover_search_url(title, artist));
+        if job == 0 { reply(call, keep_cover(title, artist, false, "")); }
+        return wait_for(job, l);
+    }
+    // pictures
+    if artist.trim().len == 0 { reply(call, "[]"); return answered(l); }
+    let kept = try_read_file(pictures_file(track_key("", artist)), "");
+    if kept.len > 0 { reply(call, kept); return answered(l); }
+    let job = fetch_wiki(search_url(artist));
+    if job == 0 { reply(call, "[]"); }
+    return wait_for(job, l);
+}
+
+// One web answer (e) for a waiting call: the next requests, or the call's answer. slot is which picture it was.
+fn step_lookup(e: LoopEvent, was: Lookup, slot: i64) -> Next uses Env, Fs, Ui, Net, Alloc {
+    var l = was;
+    let call = l.call;
+    let ok = e.ok and e.code >= 200 and e.code < 300;
+    if l.kind == "art" {
+        reply(call, picture_url(e.ok, e.code, e.text));
+        return answered(l);
+    }
+    if l.kind == "song_known" {
+        reply(call, f"{mb_verdict(ok, e.text, l.artist)}");
+        return answered(l);
+    }
+    if l.kind == "cover" and l.step == 1 {
+        l.asked = ok;
+        l.step = 2;
+        var job = 0;
+        if ok { job = fetch_itunes(cover_from_search(e.text, l.artist)); }
+        if job == 0 { reply(call, keep_cover(l.title, l.artist, l.asked, "")); }
+        return wait_for(job, l);
+    }
+    if l.kind == "cover" {
+        reply(call, keep_cover(l.title, l.artist, l.asked, picture_url(e.ok, e.code, e.text)));
+        return answered(l);
+    }
+    if l.step == 1 {                                                       // pictures: the search
+        if not ok { reply(call, "[]"); return answered(l); }               // try again next time
+        let title = found_title(e.text, l.artist);
+        let lead = lead_image(e.text);
+        var found = list(Picture);
+        if title.len > 0 and lead.len > 0 { found.push(Picture { src: lead, caption: title, credit: "Wikipedia", }); }
+        l.found = keep(pictures_json(found));
+        l.link = keep(lead);
+        l.step = 2;
+        var job = 0;
+        if title.len > 0 { job = fetch_wiki(images_url(title)); }
+        if job != 0 { return wait_for(job, l); }
+        return fetch_pictures(l);
+    }
+    if l.step == 2 {                                                       // pictures: the article's images
+        var found = pictures_from_json(l.found);
+        if ok { for p in article_pictures(e.text, l.artist, l.link, 5) { found.push(p); } }
+        l.found = keep(pictures_json(found));
+        return fetch_pictures(l);
+    }
+    write_file(f"{pictures_file(track_key("", l.artist))}.{slot}", picture_url(e.ok, e.code, e.text));   // one picture
+    l.left -= 1;
+    if l.left > 0 { return Next { lookup: l, jobs: list(i64), slots: list(i64), done: false, }; }
+    reply(call, keep_pictures(l.artist, pictures_from_json(l.found)));
+    return answered(l);
+}
+
+// Asks for every picture found at once, or answers if there are none to ask for.
+fn fetch_pictures(was: Lookup) -> Next uses Env, Fs, Ui, Net, Alloc {
+    var l = was;
+    let found = pictures_from_json(l.found);
+    make_dir(f"{cache_dir()}/pictures");
+    var jobs = list(i64);
+    var slots = list(i64);
+    for i in 0..found.len {
+        let job = fetch_wiki(found[i].src);
+        if job != 0 { jobs.push(job); slots.push(i); }
+    }
+    l.step = 3;
+    l.left = jobs.len;
+    if jobs.len == 0 { reply(l.call, keep_pictures(l.artist, found)); }
+    return Next { lookup: l, jobs: jobs, slots: slots, done: jobs.len == 0, };
+}
+
+// The pictures that arrived (each kept in a part file as it came), kept together for next time.
+fn keep_pictures(artist: str, found: List[Picture]) -> str uses Env, Fs, Alloc {
+    let file = pictures_file(track_key("", artist));
+    var out = list(Picture);
+    for i in 0..found.len {
+        let part = f"{file}.{i}";
+        let src = try_read_file(part, "");
+        if file_exists(part) { remove_file(part); }
+        if src.len > 0 { out.push(Picture { src: src, caption: found[i].caption, credit: found[i].credit, }); }
+    }
+    make_dir(f"{cache_dir()}/pictures");
+    let text = pictures_json(out);
+    write_file(file, text);
+    return text;
 }
