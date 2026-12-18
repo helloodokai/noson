@@ -613,13 +613,20 @@ pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
             missing += 1;
         } else {
             let add = f"{zero()}{arg("EnqueuedURI", spotify_uri(id, sn))}{arg("EnqueuedURIMetaData", spotify_meta(id, json_str(songs, f"{i}.title", ""), artist))}<DesiredFirstTrackNumberEnqueued>0</DesiredFirstTrackNumberEnqueued><EnqueueAsNext>0</EnqueueAsNext>";
-            if send(host, Service.Transport, "AddURIToQueue", add) { queued += 1; } else { missing += 1; }
+            if send(host, Service.Transport, "AddURIToQueue", add) {
+                queued += 1;
+                // the music starts with the first song found; the rest join the queue while it plays
+                if queued == 1 {
+                    send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f"x-rincon-queue:{coordinator}#0")}<CurrentURIMetaData></CurrentURIMetaData>");
+                    send(host, Service.Transport, "Seek", f"{zero()}<Unit>TRACK_NR</Unit><Target>1</Target>");
+                    send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
+                }
+            } else {
+                missing += 1;
+            }
         }
     }
     if queued == 0 { return Played { queued: 0, missing: missing, error: "None of these are on Spotify, or Sonos has no Spotify account", }; }
-    send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f"x-rincon-queue:{coordinator}#0")}<CurrentURIMetaData></CurrentURIMetaData>");
-    send(host, Service.Transport, "Seek", f"{zero()}<Unit>TRACK_NR</Unit><Target>1</Target>");
-    send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
     return Played { queued: queued, missing: missing, error: "", };
 }
 

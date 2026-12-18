@@ -664,8 +664,9 @@ function day(saved) {
   return d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 }
 
+let savedSay = "";   // how playing the list went, shown in place of the count for a few seconds
 function renderSaved() {
-  $("saved-count").textContent = savedSongs.length === 1 ? "1 song" : `${savedSongs.length} songs`;
+  $("saved-count").textContent = savedSay || (savedSongs.length === 1 ? "1 song" : `${savedSongs.length} songs`);
   for (const id of ["export-csv", "export-txt"]) $(id).disabled = !savedSongs.length;
   if (!savedSongs.length) {
     $("days").replaceChildren(el("p", "empty", "Nothing saved yet. Press Save song while something you like is playing."));
@@ -673,13 +674,14 @@ function renderSaved() {
   }
   const out = [];
   let last = "";
-  savedSongs.map((x, i) => ({ x, i })).reverse().forEach(({ x, i }) => {
+  savedSongs.map((x, i) => ({ x, i })).reverse().forEach(({ x, i }, k) => {
     const d = day(x.saved);
     if (d !== last) { out.push(el("h3", "day", d)); last = d; }
     const row = el("div", "song with-cover");
     row.append(el("time", "", x.saved.slice(11)), coverOf(x));
     const what = el("div", "what");
     what.append(el("b", "", x.title), el("span", "", [x.artist, x.album].filter(Boolean).join(" · ")));
+    for (const n of [row.lastChild, what]) { n.classList.add("plays"); n.title = "Play from here"; n.onclick = () => playSavedFrom(k); }
     const where = el("span", "from", x.source);
     const read = el("button", "act", "Story");
     read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
@@ -689,6 +691,20 @@ function renderSaved() {
     out.push(row);
   });
   $("days").replaceChildren(...out);
+}
+
+// Plays the saved songs as they are listed, from the k-th on and round to the ones before it, like a playlist.
+async function playSavedFrom(k) {
+  const g = current();
+  if (!g) return;
+  const shown = [...savedSongs].reverse();
+  const songs = shown.slice(k).concat(shown.slice(0, k)).slice(0, 100);   // Sonos takes them one at a time; 100 is plenty
+  const say = t => { savedSay = t; renderSaved(); };
+  say(`Finding ${songs.length} on Spotify…`);
+  const r = await vow.play_songs(g.host, g.id, JSON.stringify(songs.map(s => ({ title: s.title, artist: s.artist })))).catch(() => ({ error: "Could not reach the speaker" }));
+  say(r.error ? r.error : `Playing on ${names(g)}${r.missing ? ` (${r.missing} not on Spotify)` : ""}`);
+  setTimeout(() => say(""), 5000);
+  refresh();
 }
 
 // A choice just made gives its icon a little jump (only when made, never when a saved song comes round again)

@@ -253,6 +253,11 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .day:first-child { margin-top: 0; }
 .song { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 14px; align-items: baseline; padding: 9px 0;
         border-bottom: .5px solid rgba(var(--on), .1); }
+/* a saved song's cover and title play the list from there */
+.song .plays { cursor: pointer; }
+.song .what.plays:hover b { color: var(--accent); }
+.song .cover.plays { transition: transform .15s var(--ease); }
+.song .cover.plays:hover { transform: scale(1.06); }
 .song time { font-size: 11px; opacity: .45; font-variant-numeric: tabular-nums; }
 .song .what { min-width: 0; display: grid; }
 .song b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
