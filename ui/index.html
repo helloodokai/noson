@@ -224,9 +224,24 @@
       <p class="kicker">Drag the dot to a feel</p>
       <h3 id="mm-words"></h3>
       <p class="mm-scores" id="mm-scores"></p>
+      <h4>Mood radio</h4>
+      <div class="mm-radio" data-vow-nodrag>
+        <div class="seg" id="mm-way" role="radiogroup" aria-label="Where the radio goes">
+          <button data-way="stay" role="radio">Stay here</button>
+          <button data-way="drift" role="radio">Drift</button>
+        </div>
+        <div class="seg" id="mm-long" role="radiogroup" aria-label="How long">
+          <button data-min="30" role="radio">30 min</button>
+          <button data-min="60" role="radio">1 hour</button>
+          <button data-min="120" role="radio">2 hours</button>
+        </div>
+        <p class="mm-radio-plan" id="mm-radio-plan"></p>
+        <label class="mm-new"><input type="checkbox" id="mm-new"> Mix in new songs</label>
+        <button class="pill" id="mm-radio">Start mood radio</button>
+        <p class="mm-radio-said" id="mm-radio-said" hidden></p>
+      </div>
       <h4>Yours near here</h4>
       <ol class="tracks" id="mm-near"></ol>
-      <button class="pill" id="mm-play-mine" hidden>Play these</button>
       <button class="pill" id="mm-find">Find new songs here</button>
       <p class="writer" id="mm-by" hidden></p>
       <ol class="tracks" id="mm-picks"></ol>

@@ -18,6 +18,13 @@ const mm = {
   intro: false,       // the map has just opened: it blooms in once
   playing: "",        // the song on now, as key(), so a change redraws the trail
   shown: [],          // keys of the songs listed near the spot, so only new rows slide in
+  way: "stay",        // mood radio: "stay" near the dot, or "drift" from the dot to the ring
+  to: { e: 3, b: 3 }, // where a drift ends
+  minutes: 60,
+  mixNew: true,       // mix in new songs from the model along the way
+  radio: [],          // keys of your songs in the radio last started, in play order, drawn on the map
+  tuning: false,      // choosing the radio's songs
+  said: "",           // how the radio's last start went
 };
 
 const PAD = 8, SIZE = 100, IN = 4;                         // IN keeps the songs inside the frame
@@ -164,6 +171,10 @@ function plot() {
     svg("path", { d: smooth(stops.map(w => [w.x, w.y])), pathLength: "1", stroke: "url(#mm-trail)" }, trail);
   }
 
+  // the mood radio last started: a dotted path through your songs in the order they play
+  const plan = mm.radio.map(k => where.get(k)).filter(Boolean);
+  if (plan.length > 1) svg("path", { d: smooth(plan.map(w => [w.x, w.y])), class: "plan" }, box);
+
   const threads = svg("g", { class: "threads" }, box);
   const lensRing = svg("circle", { r: 8, class: "lens", cx: -50, cy: -50 }, box);
   const legs = svg("g", { class: "legs" }, box);
@@ -183,6 +194,22 @@ function plot() {
     s.fresh = false;
   }
 
+  // a drift's end: a ring joined to the dot by a dashed way, dragged like the dot
+  const drift = () => mm.way === "drift";
+  const goalXY = () => [at(mm.to.b), at(10 - mm.to.e)];
+  const way = svg("line", { class: "way" }, box);
+  const goal = svg("g", { class: "goal" }, box);
+  svg("circle", { r: 3.4, class: "ring" }, goal);
+  svg("circle", { r: 1, class: "core" }, goal);
+  const drawWay = (x, y) => {
+    const [gx, gy] = goalXY();
+    way.style.display = goal.style.display = drift() ? "" : "none";
+    goal.setAttribute("transform", `translate(${gx} ${gy})`);
+    const d = Math.hypot(gx - x, gy - y) || 1;          // stop short of both rings
+    way.setAttribute("x1", x + (gx - x) / d * 3.4); way.setAttribute("y1", y + (gy - y) / d * 3.4);
+    way.setAttribute("x2", gx - (gx - x) / d * 4.2); way.setAttribute("y2", gy - (gy - y) / d * 4.2);
+  };
+
   const pin = svg("g", { class: "pin", transform: `translate(${px} ${py})` }, box);
   svg("circle", { r: 9, class: "reach" }, pin);
   svg("circle", { r: 2.4, class: "dot" }, pin);
@@ -198,7 +225,7 @@ function plot() {
     }
   };
   let glide = 0;
-  const place = (x, y) => { pin.setAttribute("transform", `translate(${x} ${y})`); tie(x, y); };
+  const place = (x, y) => { pin.setAttribute("transform", `translate(${x} ${y})`); tie(x, y); drawWay(x, y); };
   const goTo = (spot, slow) => {
     const [fx, fy] = (pin.getAttribute("transform").match(/[-\d.]+/g) || [px, py]).map(Number);
     mm.spot = spot;
@@ -218,13 +245,18 @@ function plot() {
     const r = box.getBoundingClientRect();
     return { b: score((e.clientX - r.left) / r.width * SIZE), e: 10 - score((e.clientY - r.top) / r.height * SIZE) };
   };
+  const pinXY = () => (pin.getAttribute("transform").match(/[-\d.]+/g) || [px, py]).map(Number);
+  const moveGoal = spot => { mm.to = spot; drawWay(...pinXY()); renderRadio(); };
   box.onpointerdown = e => {
     box.setPointerCapture(e.pointerId);
-    box.classList.add("dragging");
+    const r = box.getBoundingClientRect(), [gx, gy] = goalXY();
+    const onGoal = drift() && Math.hypot((e.clientX - r.left) / r.width * SIZE - gx, (e.clientY - r.top) / r.height * SIZE - gy) < 5;
+    box.classList.add(onGoal ? "steering" : "dragging");
+    if (onGoal) { box.onpointermove = m => moveGoal(spotAt(m)); return; }
     goTo(spotAt(e), true);
     box.onpointermove = m => goTo(spotAt(m), false);
   };
-  box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; box.classList.remove("dragging"); };
+  box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; box.classList.remove("dragging", "steering"); };
   box.onkeydown = e => {
     const by = { ArrowLeft: [-.5, 0], ArrowRight: [.5, 0], ArrowUp: [0, .5], ArrowDown: [0, -.5] }[e.key];
     if (!by) return;
@@ -233,6 +265,8 @@ function plot() {
     goTo({ b: c(mm.spot.b + by[0]), e: c(mm.spot.e + by[1]) }, true);
   };
   tie(px, py);
+  drawWay(px, py);
+  mm.redrawWay = () => drawWay(...pinXY());
 
   // the lens: pointing at songs that crowd one spot fans them out in a ring, each with a line back to its own
   // place, so each can be pointed at; it stays open until the pointer leaves the ring
@@ -348,7 +382,7 @@ function renderSpot() {
     }) : [el("li", "empty", "Your songs show here once they are on the map.")]));
     mm.shown = keys;
   }
-  $("mm-play-mine").hidden = near.length < 2;
+  renderRadio();
   $("mm-find").disabled = Boolean(mm.stream);
   $("mm-find").textContent = mm.stream ? "Finding…" : mm.picks.length ? "Find again here" : "Find new songs here";
   $("mm-by").hidden = !mm.by;
@@ -380,6 +414,101 @@ function renderMoodMap() {
   }
   mm.shown = mm.intro ? [] : mm.shown;
   renderSpot();
+}
+
+// ---------- mood radio: a queue of songs along a path through the map ----------
+
+const LONG = { 30: "half an hour", 60: "an hour", 120: "two hours" };
+const songsFor = minutes => Math.round(minutes / 3.5);            // a song is about three and a half minutes
+const feel = p => spotWords(p).toLowerCase();
+
+function renderRadio() {
+  for (const b of document.querySelectorAll("#mm-way button")) b.setAttribute("aria-checked", String(b.dataset.way === mm.way));
+  for (const b of document.querySelectorAll("#mm-long button")) b.setAttribute("aria-checked", String(Number(b.dataset.min) === mm.minutes));
+  $("mm-new").checked = mm.mixNew;
+  const n = songsFor(mm.minutes), long = LONG[mm.minutes];
+  $("mm-radio-plan").textContent = mm.way === "drift"
+    ? `From ${feel(mm.spot)} to ${feel(mm.to)} over ${long}, about ${n} songs. Drag the ring to where it ends.`
+    : `About ${n} songs that feel ${feel(mm.spot)}, for ${long}.`;
+  $("mm-radio").disabled = mm.tuning || placed().length < 2;
+  $("mm-radio").textContent = mm.tuning ? "Choosing songs…" : "Start mood radio";
+  $("mm-radio-said").hidden = !mm.said;
+  $("mm-radio-said").textContent = mm.said;
+}
+
+// Your songs along the way from one feel to another (the same feel twice to stay put): at each step the closest
+// unused song to that point of the way, not by the artist just before when another is nearly as close. Songs you
+// turned down are left out. Staying put, the songs near the spot come in a shuffled order. Each comes with t, how far
+// along the way it belongs (0 to 1).
+function radioPlan(songs, from, to, n) {
+  const pool = songs.filter(s => s.card && !isDisliked(s));
+  const out = [], used = new Set(), stay = from.e === to.e && from.b === to.b;
+  for (let i = 0; i < n && used.size < pool.length; i++) {
+    const t = n > 1 ? i / (n - 1) : 0, p = { e: from.e + (to.e - from.e) * t, b: from.b + (to.b - from.b) * t };
+    const last = out.length ? out[out.length - 1].artist : "";
+    let best = null, cost = Infinity;
+    for (const s of pool) {
+      if (used.has(key(s))) continue;
+      const c = dist(s, p) + (s.artist && s.artist === last ? 1.5 : 0);
+      if (c < cost) { cost = c; best = s; }
+    }
+    used.add(key(best));
+    out.push({ title: best.title, artist: best.artist, key: key(best), t });
+  }
+  if (stay) for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  if (stay) out.forEach((x, i) => { x.t = out.length > 1 ? i / (out.length - 1) : 0; });
+  return out;
+}
+
+// New songs from the model at points along the way (just the spot when staying): asked together, each answer
+// read as it ends. Gives [{title, artist, t}] and why none came, if none did.
+async function newAlong(from, to, n) {
+  const stops = from.e === to.e && from.b === to.b ? [0] : [0, .5, 1];
+  const each = Math.max(1, Math.ceil(n / stops.length));
+  const asks = stops.map(async t => {
+    const p = { e: from.e + (to.e - from.e) * t, b: from.b + (to.b - from.b) * t };
+    const near = placed().sort((x, y) => dist(x, p) - dist(y, p)).slice(0, 5).map(s => `${s.title} | ${s.artist}`).join("\n");
+    const s = await vow.mood_start(Math.round(p.e), Math.round(p.b), near).catch(err => ({ stream: 0, error: String(err.message || err) }));
+    if (!s.stream) return { songs: [], error: WHY[s.error] || s.error };
+    let text = "";
+    for (const until = Date.now() + 90000; Date.now() < until;) {
+      const r = await streamPoll(s.stream).catch(err => ({ text: "", done: true, error: String(err.message || err) }));
+      text += r.text;
+      if (r.done) { if (r.error && !text) return { songs: [], error: r.error }; break; }
+      await wait(300);
+    }
+    vow.stream_stop(s.stream).catch(() => {});
+    const picks = await vow.mood_songs_from(text, near).catch(() => []);
+    const span = stops.length > 1 ? .5 : 1, start = Math.max(0, Math.min(1 - span, t - span / 2));
+    return { songs: picks.slice(0, each).map((x, i) => ({ title: x.title, artist: x.artist, t: start + span * (i + .5) / each })), error: "" };
+  });
+  const got = await Promise.all(asks);
+  return { songs: got.flatMap(g => g.songs), error: got.every(g => !g.songs.length) ? (got.find(g => g.error) || {}).error || "" : "" };
+}
+
+async function startRadio() {
+  const g = current();
+  if (!g || mm.tuning) return;
+  const to = mm.way === "drift" ? mm.to : mm.spot, n = songsFor(mm.minutes);
+  Object.assign(mm, { tuning: true, said: "" });
+  renderRadio();
+  const fresh = mm.mixNew ? await newAlong(mm.spot, to, Math.round(n / 3)) : { songs: [], error: "" };
+  const known = new Set(fresh.songs.map(key));
+  const own = radioPlan(placed(), mm.spot, to, n - fresh.songs.length).filter(x => !known.has(x.key));
+  const songs = [...own, ...fresh.songs].sort((a, b) => a.t - b.t);
+  const r = songs.length
+    ? await vow.play_songs(g.host, g.id, JSON.stringify(songs.map(x => ({ title: x.title, artist: x.artist })))).catch(() => ({ error: "Could not reach the speaker" }))
+    : { error: "Place a few songs on the map first." };
+  mm.tuning = false;
+  if (r.error) mm.said = r.error;
+  else {
+    mm.radio = own.map(x => x.key);
+    const lost = r.missing ? ` (${r.missing} not on Spotify)` : "";
+    const why = mm.mixNew && fresh.error ? ` No new songs this time: ${fresh.error}` : "";
+    mm.said = `Playing ${r.queued} songs on ${names(g)}${lost}.${why}`;
+    renderMoodMap();
+  }
+  renderRadio();
 }
 
 // ---------- filling in the map: one song at a time, newest first ----------
@@ -444,7 +573,16 @@ $("moodmap-open").onclick = openMoodMap;
 $("moodmap-close").onclick = closeMoodMap;
 $("mm-more").onclick = placeMore;
 $("mm-find").onclick = findMoodPicks;
-$("mm-play-mine").onclick = () => playSongs($("mm-play-mine"), nearest());
+$("mm-radio").onclick = startRadio;
+for (const b of document.querySelectorAll("#mm-way button")) b.onclick = () => {
+  mm.way = b.dataset.way;
+  if (mm.way === "drift" && Math.hypot(mm.to.e - mm.spot.e, mm.to.b - mm.spot.b) < 2)   // a ring away from the dot
+    mm.to = { e: mm.spot.e > 5 ? mm.spot.e - 4 : mm.spot.e + 4, b: mm.spot.b > 5 ? mm.spot.b - 3 : mm.spot.b + 3 };
+  if (mm.redrawWay) mm.redrawWay();
+  renderRadio();
+};
+for (const b of document.querySelectorAll("#mm-long button")) b.onclick = () => { mm.minutes = Number(b.dataset.min); renderRadio(); };
+$("mm-new").onchange = () => { mm.mixNew = $("mm-new").checked; renderRadio(); };
 
 // ---------- placing songs in the background (Settings turns it on) ----------
 
