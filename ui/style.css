@@ -723,8 +723,9 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 h1, h2, .library-head h2 { text-wrap: balance; }
 .prose p { text-wrap: pretty; }
 /* the progress line thickens under the pointer, as a hint that it can be moved */
-.line { transition: height .2s var(--ease); cursor: pointer; }
-.time:not(.live):hover .line { height: 6px; border-radius: 3px; }
+/* scaled, not resized, so nothing around it moves */
+.line { transition: transform .2s var(--ease); cursor: pointer; }
+.time:not(.live):hover .line { transform: scaleY(2); }
 .time:not(.live):hover { opacity: .85; }
 .time { transition: opacity .2s; }
 /* buttons answer the pointer: a lift on hover, a press as they are pressed */

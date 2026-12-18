@@ -1199,8 +1199,9 @@ document.addEventListener("keydown", e => {
   if (e.key === "m" || e.key === "M") muteAll();
   const open = overlays.some(id => !$(id).hidden);              // these act on the song, so only on its screen
   if (open) return;
-  if (e.key === "ArrowLeft" && !$("prev").disabled) $("prev").click();
-  if (e.key === "ArrowRight" && !$("next").disabled) $("next").click();
+  // a key the page leaves unhandled makes the Mac web view beep, so the arrows say they were used
+  if (e.key === "ArrowLeft") { e.preventDefault(); if (!$("prev").disabled) $("prev").click(); }
+  if (e.key === "ArrowRight") { e.preventDefault(); if (!$("next").disabled) $("next").click(); }
   if ((e.key === "+" || e.key === "=") && !$("keep").hidden) keepSong();
   if ((e.key === "l" || e.key === "L") && !e.metaKey && !e.ctrlKey) likeSong();
   if ((e.key === "-" || e.key === "_") && !$("nope").hidden) dislikeSong();
