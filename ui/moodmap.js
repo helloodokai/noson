@@ -25,6 +25,10 @@ const mm = {
   radio: [],          // keys of your songs in the radio last started, in play order, drawn on the map
   tuning: false,      // choosing the radio's songs
   said: "",           // how the radio's last start went
+  view: { x: 0, y: 0, w: 100 },   // the part of the map in view, zoomed in when w < 100
+  zoomed: null,       // told the zoom as it changes, to show the zoom buttons
+  zoomBy: null,
+  zoomOut: null,
 };
 
 const PAD = 8, SIZE = 100, IN = 4;                         // IN keeps the songs inside the frame
@@ -62,6 +66,7 @@ async function openMoodMap() {
   if (now) mm.spot = { e: now.card.scores.energy, b: now.card.scores.brightness };
   mm.intro = !calm();
   mm.shown = [];
+  mm.view = { x: 0, y: 0, w: SIZE };
   renderMoodMap();
   mm.intro = false;
 }
@@ -126,18 +131,14 @@ function smooth(p) {
 // ---------- the plot ----------
 
 function plot() {
-  const box = svg("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, class: "mm-plot" + (mm.intro ? " intro" : ""), role: "img", tabindex: "0" });
-  svg("title", {}, box).textContent = "Your songs by feel: brightness across, energy up. Arrow keys move the dot.";
+  const box = svg("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, class: "mm-plot" + (mm.intro ? " intro" : ""), role: "img", tabindex: "0",
+                           "aria-label": "Your songs by feel: brightness across, energy up. Arrow keys move the dot, + and − zoom." });
   const defs = svg("defs", {}, box);
   const clip = svg("clipPath", { id: "mm-clip" }, defs);
   svg("rect", { x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD, rx: 2 }, clip);
+  const frame = svg("clipPath", { id: "mm-frame" }, defs);
+  svg("rect", { x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD, rx: 2 }, frame);
   svg("rect", { x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD, rx: 2, class: "field" }, box);
-  if (placed().length) svg("image", { href: field(), x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD,
-                                      preserveAspectRatio: "none", "clip-path": "url(#mm-clip)", class: "terrain" }, box);
-  for (const v of [2.5, 5, 7.5]) {
-    svg("line", { x1: at(v), y1: PAD, x2: at(v), y2: SIZE - PAD, class: v === 5 ? "axis" : "grid" }, box);
-    svg("line", { x1: PAD, y1: at(v), x2: SIZE - PAD, y2: at(v), class: v === 5 ? "axis" : "grid" }, box);
-  }
   const word = (x, y, t, cls, anchor) => { svg("text", { x, y, class: cls, "text-anchor": anchor || "middle" }, box).textContent = t; };
   word(PAD + 2, PAD + 4.5, "Brooding", "corner", "start");
   word(SIZE - PAD - 2, PAD + 4.5, "Euphoric", "corner", "end");
@@ -147,13 +148,23 @@ function plot() {
   const side = svg("text", { x: 3.5, y: SIZE / 2, class: "axis-label", "text-anchor": "middle", transform: `rotate(-90 3.5 ${SIZE / 2})` }, box);
   side.textContent = "calm  ·  energy  ·  intense";
 
+  // everything that sits on the map lives in the world, which zooms; the frame and its words stay put
+  const world = svg("g", { class: "world" }, svg("g", { "clip-path": "url(#mm-frame)" }, box));
+  if (placed().length) svg("image", { href: field(), x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD,
+                                      preserveAspectRatio: "none", "clip-path": "url(#mm-clip)", class: "terrain" }, world);
+  for (const v of [2.5, 5, 7.5]) {
+    svg("line", { x1: at(v), y1: PAD, x2: at(v), y2: SIZE - PAD, class: v === 5 ? "axis" : "grid" }, world);
+    svg("line", { x1: PAD, y1: at(v), x2: SIZE - PAD, y2: at(v), class: v === 5 ? "axis" : "grid" }, world);
+  }
+
   const g = current();
   const spotXY = () => [at(mm.spot.b), at(10 - mm.spot.e)];
   const [px, py] = spotXY();
-  const where = new Map();                          // key -> each dot's own place, for the lens, threads and trail
+  const where = new Map();                          // key -> each dot's own place, for the card, trail and plan
   for (const s of placed()) {
     const [dx, dy] = nudge(key(s));
-    where.set(key(s), { s, x: at(s.card.scores.brightness) + dx, y: at(10 - s.card.scores.energy) + dy, r: 1.3 + Math.min(s.plays, 8) * .22 });
+    const r = 1.3 + Math.min(s.plays, 8) * .22;
+    where.set(key(s), { s, x: at(s.card.scores.brightness) + dx, y: at(10 - s.card.scores.energy) + dy, r, rz: r });
   }
 
   // the trail: the last songs heard, oldest faint, joined in the order they played
@@ -162,72 +173,105 @@ function plot() {
     const w = where.get(key(p));
     if (w && (!stops.length || stops[stops.length - 1] !== w)) stops.push(w);
   }
-  const trail = svg("g", { class: "trail" }, box);
+  const trail = svg("g", { class: "trail" }, world);
   if (stops.length > 1) {
     const a = stops[0], z = stops[stops.length - 1];
     const grad = svg("linearGradient", { id: "mm-trail", gradientUnits: "userSpaceOnUse", x1: a.x, y1: a.y, x2: z.x, y2: z.y }, defs);
     svg("stop", { offset: "0", style: "stop-color: rgb(var(--on)); stop-opacity: 0" }, grad);
     svg("stop", { offset: "1", style: "stop-color: rgb(var(--on)); stop-opacity: .4" }, grad);
-    svg("path", { d: smooth(stops.map(w => [w.x, w.y])), pathLength: "1", stroke: "url(#mm-trail)" }, trail);
+    svg("path", { d: smooth(stops.map(w => [w.x, w.y])), stroke: "url(#mm-trail)" }, trail);
   }
 
   // the mood radio last started: a dotted path through your songs in the order they play
   const plan = mm.radio.map(k => where.get(k)).filter(Boolean);
-  if (plan.length > 1) svg("path", { d: smooth(plan.map(w => [w.x, w.y])), class: "plan" }, box);
+  if (plan.length > 1) svg("path", { d: smooth(plan.map(w => [w.x, w.y])), class: "plan" }, world);
 
-  const threads = svg("g", { class: "threads" }, box);
-  const lensRing = svg("circle", { r: 8, class: "lens", cx: -50, cy: -50 }, box);
-  const legs = svg("g", { class: "legs" }, box);
-  const ripples = svg("g", { class: "ripples" }, box);
-  const dots = svg("g", { class: "dots" }, box);
+  const ripples = svg("g", { class: "ripples" }, world);
+  const dots = svg("g", { class: "dots" }, world);
   for (const w of where.values()) {
     const s = w.s, now = g && sameTrack(s, g.track);
-    const dot = svg("circle", { cx: w.x, cy: w.y, r: w.r, class: "song" + (now ? " now" : "") + (s.fresh ? " fresh" : "") + (mm.intro ? " bloom" : ""),
-                                style: `--mood: ${moodOf(s)}; --d: ${Math.round(Math.hypot(w.x - px, w.y - py) * 8)}ms` }, dots);
-    svg("title", {}, dot).textContent = `${s.title}${s.artist ? `, ${s.artist}` : ""} · ${s.card.genre}`;
-    w.dot = dot;
-    dot.onpointerdown = e => e.stopPropagation();
-    dot.onclick = () => openNotes(asTrack(s), false);
-    dot.onpointerenter = () => { peek(s, dot); rowLit(key(s), true); };
-    dot.onpointerleave = () => { $("mm-peek").hidden = true; rowLit(key(s), false); };
-    if (now) for (const i of [0, 1]) svg("circle", { cx: w.x, cy: w.y, r: w.r, class: "ripple", style: `--mood: ${moodOf(s)}; animation-delay: ${i * 1.2}s` }, ripples);
+    w.dot = svg("circle", { cx: w.x, cy: w.y, r: w.r, class: "song" + (now ? " now" : "") + (s.fresh ? " fresh" : "") + (mm.intro ? " bloom" : ""),
+                            style: `--mood: ${moodOf(s)}; --d: ${Math.round(Math.hypot(w.x - px, w.y - py) * 8)}ms` }, dots);
+    w.dot.onpointerdown = e => e.stopPropagation();
+    w.dot.onclick = () => openNotes(asTrack(s), false);
+    if (now) for (const i of [0, 1]) svg("circle", { cx: w.x, cy: w.y, r: w.r, "data-r": w.r, class: "ripple", style: `--mood: ${moodOf(s)}; animation-delay: ${i * 1.2}s` }, ripples);
     s.fresh = false;
   }
 
   // a drift's end: a ring joined to the dot by a dashed way, dragged like the dot
   const drift = () => mm.way === "drift";
   const goalXY = () => [at(mm.to.b), at(10 - mm.to.e)];
-  const way = svg("line", { class: "way" }, box);
-  const goal = svg("g", { class: "goal" }, box);
+  const way = svg("line", { class: "way" }, world);
+  const goal = svg("g", { class: "goal" }, world);
   svg("circle", { r: 3.4, class: "ring" }, goal);
   svg("circle", { r: 1, class: "core" }, goal);
-  const drawWay = (x, y) => {
-    const [gx, gy] = goalXY();
+  const pin = svg("g", { class: "pin" }, world);
+  const body = svg("g", { class: "pin-body" }, pin);
+  svg("circle", { r: 9, class: "reach" }, body);
+  svg("circle", { r: 2.4, class: "dot" }, body);
+
+  // the zoom: view is where it is going, cur where it is; dots grow a little as you go in, the dot and ring not at all
+  const view = mm.view, cur = { ...view };
+  const zoom = () => SIZE / cur.w;
+  let pinAt = [px, py];
+  const drawWay = () => {
+    const [x, y] = pinAt, [gx, gy] = goalXY(), z = zoom();
     way.style.display = goal.style.display = drift() ? "" : "none";
-    goal.setAttribute("transform", `translate(${gx} ${gy})`);
+    goal.setAttribute("transform", `translate(${gx} ${gy}) scale(${1 / z})`);
     const d = Math.hypot(gx - x, gy - y) || 1;          // stop short of both rings
-    way.setAttribute("x1", x + (gx - x) / d * 3.4); way.setAttribute("y1", y + (gy - y) / d * 3.4);
-    way.setAttribute("x2", gx - (gx - x) / d * 4.2); way.setAttribute("y2", gy - (gy - y) / d * 4.2);
+    way.setAttribute("x1", x + (gx - x) / d * 3.4 / z); way.setAttribute("y1", y + (gy - y) / d * 3.4 / z);
+    way.setAttribute("x2", gx - (gx - x) / d * 4.2 / z); way.setAttribute("y2", gy - (gy - y) / d * 4.2 / z);
   };
-
-  const pin = svg("g", { class: "pin", transform: `translate(${px} ${py})` }, box);
-  svg("circle", { r: 9, class: "reach" }, pin);
-  svg("circle", { r: 2.4, class: "dot" }, pin);
-
-  // threads from the dot to the songs nearest it, which light up; redrawn as the dot moves
-  const tie = (x, y) => {
-    const near = new Set(nearest().map(key));
-    threads.replaceChildren();
-    for (const [k, w] of where) {
-      w.dot.classList.toggle("near", near.has(k));
-      const far = Math.hypot(w.x - x, w.y - y);       // a thread fades the further it reaches
-      if (near.has(k) && far < 40) svg("line", { x1: x, y1: y, x2: w.x, y2: w.y, style: `--mood: ${moodOf(w.s)}; opacity: ${(.6 * (1 - far / 40)).toFixed(2)}` }, threads);
-    }
+  const near = () => { const n = new Set(nearest().map(key)); for (const [k, w] of where) w.dot.classList.toggle("near", n.has(k)); };
+  const place = (x, y) => { pinAt = [x, y]; pin.setAttribute("transform", `translate(${x} ${y}) scale(${1 / zoom()})`); near(); drawWay(); };
+  const paint = () => {
+    const z = zoom(), grow = Math.pow(z, -.7);
+    world.setAttribute("transform", `scale(${z}) translate(${-cur.x} ${-cur.y})`);
+    for (const w of where.values()) { w.rz = w.r * grow; w.dot.setAttribute("r", w.rz); }
+    for (const r of ripples.children) r.setAttribute("r", Number(r.dataset.r) * grow);
+    pin.setAttribute("transform", `translate(${pinAt[0]} ${pinAt[1]}) scale(${1 / z})`);
+    drawWay();
+    box.classList.toggle("zoomed", z > 1.02);
+    if (mm.zoomed) mm.zoomed(z);
   };
+  let easing = 0;
+  const settle = () => {
+    cancelAnimationFrame(easing);
+    const step = () => {
+      let moving = false;
+      for (const p of ["x", "y", "w"]) {
+        const d = view[p] - cur[p];
+        if (Math.abs(d) > .005 && !calm()) { cur[p] += d * .18; moving = true; } else cur[p] = view[p];
+      }
+      paint();
+      if (moving) easing = requestAnimationFrame(step);
+    };
+    easing = requestAnimationFrame(step);
+  };
+  const clampTo = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const look = (w, x, y) => {
+    view.w = clampTo(w, SIZE / 6, SIZE);
+    view.x = clampTo(x, 0, SIZE - view.w); view.y = clampTo(y, 0, SIZE - view.w);
+    hideCard(true);
+    settle();
+  };
+  // zoom by a factor, keeping the world point under (sx, sy) of the frame where it is
+  const zoomAt = (f, sx, sy) => {
+    const wx = view.x + sx * view.w / SIZE, wy = view.y + sy * view.w / SIZE, w = clampTo(view.w / f, SIZE / 6, SIZE);
+    look(w, wx - sx * w / SIZE, wy - sy * w / SIZE);
+  };
+  const centreOn = (f, wx, wy) => { const w = clampTo(view.w / f, SIZE / 6, SIZE); look(w, wx - w / 2, wy - w / 2); };
+  mm.zoomBy = f => zoomAt(f, SIZE / 2, SIZE / 2);
+  mm.zoomOut = () => look(SIZE, 0, 0);
+
+  // where the pointer is: in the frame (0..SIZE) and in the world
+  const inFrame = e => { const r = box.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SIZE, (e.clientY - r.top) / r.height * SIZE]; };
+  const inWorld = e => { const [sx, sy] = inFrame(e); return [cur.x + sx * cur.w / SIZE, cur.y + sy * cur.w / SIZE]; };
+  const spotAt = e => { const [x, y] = inWorld(e); return { b: score(x), e: 10 - score(y) }; };
+
   let glide = 0;
-  const place = (x, y) => { pin.setAttribute("transform", `translate(${x} ${y})`); tie(x, y); drawWay(x, y); };
   const goTo = (spot, slow) => {
-    const [fx, fy] = (pin.getAttribute("transform").match(/[-\d.]+/g) || [px, py]).map(Number);
+    const [fx, fy] = pinAt;
     mm.spot = spot;
     const [tx, ty] = spotXY();
     renderSpot();
@@ -241,16 +285,12 @@ function plot() {
     };
     glide = requestAnimationFrame(step);
   };
-  const spotAt = e => {
-    const r = box.getBoundingClientRect();
-    return { b: score((e.clientX - r.left) / r.width * SIZE), e: 10 - score((e.clientY - r.top) / r.height * SIZE) };
-  };
-  const pinXY = () => (pin.getAttribute("transform").match(/[-\d.]+/g) || [px, py]).map(Number);
-  const moveGoal = spot => { mm.to = spot; drawWay(...pinXY()); renderRadio(); };
+  const moveGoal = spot => { mm.to = spot; drawWay(); renderRadio(); };
   box.onpointerdown = e => {
     box.setPointerCapture(e.pointerId);
-    const r = box.getBoundingClientRect(), [gx, gy] = goalXY();
-    const onGoal = drift() && Math.hypot((e.clientX - r.left) / r.width * SIZE - gx, (e.clientY - r.top) / r.height * SIZE - gy) < 5;
+    hideCard(true);
+    const [x, y] = inWorld(e), [gx, gy] = goalXY();
+    const onGoal = drift() && Math.hypot(x - gx, y - gy) < 5 / zoom();
     box.classList.add(onGoal ? "steering" : "dragging");
     if (onGoal) { box.onpointermove = m => moveGoal(spotAt(m)); return; }
     goTo(spotAt(e), true);
@@ -258,68 +298,72 @@ function plot() {
   };
   box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; box.classList.remove("dragging", "steering"); };
   box.onkeydown = e => {
+    if (e.key === "+" || e.key === "=") { e.preventDefault(); e.stopPropagation(); mm.zoomBy(1.6); return; }
+    if (e.key === "-" || e.key === "_") { e.preventDefault(); e.stopPropagation(); mm.zoomBy(1 / 1.6); return; }
     const by = { ArrowLeft: [-.5, 0], ArrowRight: [.5, 0], ArrowUp: [0, .5], ArrowDown: [0, -.5] }[e.key];
     if (!by) return;
     e.preventDefault(); e.stopPropagation();
     const c = v => Math.max(0, Math.min(10, v));
     goTo({ b: c(mm.spot.b + by[0]), e: c(mm.spot.e + by[1]) }, true);
   };
-  tie(px, py);
-  drawWay(px, py);
-  mm.redrawWay = () => drawWay(...pinXY());
+  // pinch (or ctrl-scroll) zooms where you point; once zoomed in, two-finger scroll moves around; double-click looks closer
+  box.addEventListener("wheel", e => {
+    const [sx, sy] = inFrame(e);
+    if (e.ctrlKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .012), sx, sy); }
+    else if (view.w < SIZE - .01) { e.preventDefault(); look(view.w, view.x + e.deltaX * view.w / 500, view.y + e.deltaY * view.w / 500); }
+  }, { passive: false });
+  let pinch = null;                                  // Safari's own pinch, which does not come as a wheel
+  box.addEventListener("gesturestart", e => { e.preventDefault(); pinch = { w: view.w, at: inFrame(e) }; });
+  box.addEventListener("gesturechange", e => {
+    if (!pinch) return;
+    e.preventDefault();
+    zoomAt(view.w / (pinch.w / e.scale), ...pinch.at);
+  });
+  box.addEventListener("gestureend", () => { pinch = null; });
+  box.addEventListener("dblclick", e => { e.preventDefault(); zoomAt(2, ...inFrame(e)); });
 
-  // the lens: pointing at songs that crowd one spot fans them out in a ring, each with a line back to its own
-  // place, so each can be pointed at; it stays open until the pointer leaves the ring
+  // pointing at the map shows the songs under the pointer: one song's card, or a list of the songs that crowd
+  // there; the card can be reached and clicked, and its songs light up on the map
   const all = [...where.values()];
-  let lens = null;                                  // {x, y, reach, members}
-  const glideTo = (w, x, y, r) => {
-    const from = [Number(w.dot.getAttribute("cx")), Number(w.dot.getAttribute("cy")), Number(w.dot.getAttribute("r"))];
-    const start = performance.now();
-    const step = now => {
-      const t = Math.min(1, (now - start) / 240), e = 1 - Math.pow(1 - t, 3);
-      w.dot.setAttribute("cx", from[0] + (x - from[0]) * e);
-      w.dot.setAttribute("cy", from[1] + (y - from[1]) * e);
-      w.dot.setAttribute("r", from[2] + (r - from[2]) * e);
-      if (t < 1) w.anim = requestAnimationFrame(step);
-    };
-    cancelAnimationFrame(w.anim);
-    w.anim = requestAnimationFrame(step);
+  const under = e => {
+    const [x, y] = inWorld(e), z = zoom();
+    let best = null, bestD = 1.6 / z;                // a little grace, so small dots are easy to find
+    for (const w of all) { const d = Math.hypot(w.x - x, w.y - y) - w.rz; if (d < bestD) { best = w; bestD = d; } }
+    if (!best) return [];
+    return all.filter(w => Math.hypot(w.x - best.x, w.y - best.y) < best.rz + w.rz + .4 / z)
+              .sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y));
   };
-  const closeLens = () => {
-    if (!lens) return;
-    for (const w of lens.members) glideTo(w, w.x, w.y, w.r);
-    legs.replaceChildren();
-    lensRing.classList.remove("on");
-    lens = null;
+  let showing = "", hideTimer = 0, lit = [];
+  const light = ws => {
+    for (const w of lit) { w.dot.classList.remove("lit"); rowLit(key(w.s), false); }
+    lit = ws;
+    for (const w of lit) { w.dot.classList.add("lit"); rowLit(key(w.s), true); }
   };
-  const openLens = (mx, my) => {
-    const close = all.filter(w => Math.hypot(w.x - mx, w.y - my) < 4);
-    if (close.length < 2) return;
-    const cx = close.reduce((a, w) => a + w.x, 0) / close.length, cy = close.reduce((a, w) => a + w.y, 0) / close.length;
-    const members = all.filter(w => Math.hypot(w.x - cx, w.y - cy) < 4.5)
-      .sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
-    const ring = Math.max(5, members.length * 1.6);
-    lens = { x: cx, y: cy, reach: ring + 4, members };
-    members.forEach((w, i) => {
-      const a = -Math.PI / 2 + i * 2 * Math.PI / members.length;
-      const x = cx + Math.cos(a) * ring, y = cy + Math.sin(a) * ring;
-      svg("line", { x1: w.x, y1: w.y, x2: x, y2: y }, legs);
-      glideTo(w, x, y, Math.max(w.r * 1.25, 2.2));
-    });
-    lensRing.setAttribute("cx", cx); lensRing.setAttribute("cy", cy); lensRing.setAttribute("r", ring + 3.2);
-    lensRing.classList.add("on");
+  function hideCard(now) {
+    clearTimeout(hideTimer);
+    const go = () => { const c = $("mm-peek"); if (c) c.classList.add("going"); light([]); showing = ""; };
+    if (now) go(); else hideTimer = setTimeout(go, 260);
+  }
+  const showCard = ws => {
+    clearTimeout(hideTimer);
+    const ids = ws.map(w => key(w.s)).join("\n\n");
+    if (ids === showing) return;
+    showing = ids;
+    light(ws);
+    songCard(ws.map(w => w.s), ws.map(w => w.dot), () => centreOn(2.4, ws[0].x, ws[0].y), zoom() < 5.9);
+    const c = $("mm-peek");
+    c.onpointerenter = () => clearTimeout(hideTimer);
+    c.onpointerleave = () => hideCard(false);
   };
   box.addEventListener("pointermove", e => {
-    if (box.onpointermove) return;                 // dragging the dot
-    const r = box.getBoundingClientRect();
-    const mx = (e.clientX - r.left) / r.width * SIZE, my = (e.clientY - r.top) / r.height * SIZE;
-    if (lens && Math.hypot(mx - lens.x, my - lens.y) <= lens.reach) return;
-    closeLens();
-    openLens(mx, my);
+    if (box.onpointermove) return;                 // dragging the dot or the ring
+    const ws = under(e);
+    if (ws.length) showCard(ws); else if (showing) hideCard(false);
   });
-  box.addEventListener("pointerdown", closeLens);
-  box.addEventListener("pointerleave", () => { closeLens(); $("mm-peek").hidden = true; });
+  box.addEventListener("pointerleave", () => { if (showing) hideCard(false); });
   mm.lightDot = (k, on) => { const w = where.get(k); if (w) w.dot.classList.toggle("lit", on); };
+  paint();
+  near();
   return box;
 }
 
@@ -328,19 +372,68 @@ function rowLit(k, on) {
   for (const row of document.querySelectorAll("#mm-near li")) if (row.dataset.key === k) row.classList.toggle("lit", on);
 }
 
-// a song's card beside its dot: cover, name, and how the model heard it
-function peek(s, dot) {
-  const card = $("mm-peek"), area = $("mm-area").getBoundingClientRect(), d = dot.getBoundingClientRect();
-  const words = el("div", "peek-words");
-  words.append(el("b", "", s.title), el("span", "", s.artist),
-               el("small", "", [s.card.genre, s.card.style, s.card.era, s.card.facts && s.card.facts.bpm ? `${s.card.facts.bpm} BPM` : ""].filter(Boolean).join(" · ")));
-  if (s.card.moods && s.card.moods.length) words.append(el("small", "peek-moods", s.card.moods.join(", ")));
-  card.replaceChildren(thumb(s, "thumb peek-art"), words);
-  card.style.setProperty("--mood", moodOf(s));
+// the card over the map: one song with its cover and how the model heard it, or the songs that crowd one spot as
+// a short list; either way a click opens the song's story
+function songCard(songs, dots, closer, canZoom) {
+  const card = $("mm-peek"), area = $("mm-area").getBoundingClientRect();
+  const story = s => () => openNotes(asTrack(s), false);
+  const facts = s => [s.card.genre, s.card.style, s.card.era, s.card.facts && s.card.facts.bpm ? `${s.card.facts.bpm} BPM` : ""].filter(Boolean).join(" · ");
+  card.classList.toggle("many", songs.length > 1);
+  if (songs.length === 1) {
+    const s = songs[0], one = el("button", "peek-one");
+    const words = el("div", "peek-words");
+    words.append(el("b", "", s.title), el("span", "", s.artist), el("small", "", facts(s)));
+    if (s.card.moods && s.card.moods.length) words.append(el("small", "peek-moods", s.card.moods.join(", ")));
+    one.append(thumb(s, "thumb peek-art"), words);
+    one.onclick = story(s);
+    one.setAttribute("aria-label", `The story of ${s.title}`);
+    card.replaceChildren(one);
+    card.style.setProperty("--mood", moodOf(s));
+  } else {
+    const head = el("div", "peek-head");
+    head.append(el("span", "", `${songs.length} songs here`));
+    if (canZoom) { const z = el("button", "peek-zoom", "Zoom in"); z.onclick = closer; head.append(z); }
+    const list = el("ul", "peek-list");
+    songs.slice(0, 7).forEach((s, i) => {
+      const li = el("li"), b = el("button", "peek-row");
+      const words = el("div", "peek-words");
+      words.append(el("b", "", s.title), el("small", "", [s.artist, s.card.genre].filter(Boolean).join(" · ")));
+      b.append(thumb(s, "thumb peek-mini"), words);
+      b.style.setProperty("--mood", moodOf(s));
+      b.style.setProperty("--i", i);
+      b.onclick = story(s);
+      b.onpointerenter = () => { dots[i].classList.add("hot"); rowLit(key(s), true); };
+      b.onpointerleave = () => { dots[i].classList.remove("hot"); };
+      li.append(b);
+      list.append(li);
+    });
+    if (songs.length > 7) list.append(el("li", "peek-more", `and ${songs.length - 7} more: zoom in to tell them apart`));
+    card.replaceChildren(head, list);
+    card.style.setProperty("--mood", moodOf(songs[0]));
+  }
   card.hidden = false;
-  const x = d.left - area.left + d.width / 2, y = d.top - area.top;
+  card.classList.remove("going");
+  card.style.animation = "none"; void card.offsetWidth; card.style.animation = "";
+  const rs = dots.map(d => d.getBoundingClientRect());
+  const left = Math.min(...rs.map(r => r.left)), right = Math.max(...rs.map(r => r.right));
+  const top = Math.min(...rs.map(r => r.top)), bottom = Math.max(...rs.map(r => r.bottom));
+  const x = (left + right) / 2 - area.left, yTop = top - area.top, yBottom = bottom - area.top;
   card.style.left = `${Math.max(0, Math.min(area.width - card.offsetWidth, x - card.offsetWidth / 2))}px`;
-  card.style.top = `${y - card.offsetHeight - 10 < 0 ? y + d.height + 10 : y - card.offsetHeight - 10}px`;
+  const above = yTop - card.offsetHeight - 8;
+  card.style.top = `${above < 0 ? yBottom + 8 : above}px`;
+}
+
+// + and − to look closer at a crowded part of the map, and a way back to the whole of it
+function zoomButtons() {
+  const bar = el("div", "mm-zoom");
+  const b = (label, tip, f) => { const x = el("button", "", label); x.setAttribute("aria-label", tip); x.dataset.tip = tip; x.onclick = f; return x; };
+  const out = b("−", "Zoom out  −", () => mm.zoomBy(1 / 1.6)), into = b("+", "Zoom in  +", () => mm.zoomBy(1.6));
+  const whole = el("button", "mm-whole", "Whole map");
+  whole.onclick = () => mm.zoomOut();
+  bar.append(whole, out, into);
+  mm.zoomed = z => { whole.classList.toggle("on", z > 1.02); out.disabled = z <= 1.01; into.disabled = z >= 5.95; };
+  mm.zoomed(SIZE / mm.view.w);
+  return bar;
 }
 
 // ---------- the side: the spot, your songs near it, new songs for it ----------
@@ -409,7 +502,7 @@ function renderMoodMap() {
     const card = el("div", "mm-peek");
     card.id = "mm-peek";
     card.hidden = true;
-    area.replaceChildren(plot(), card);
+    area.replaceChildren(plot(), card, zoomButtons());
     if (!on && !mm.mapping) area.append(el("p", "mm-hint", `The model sizes up each song to place it. Choose “Place ${left} more” to start.`));
   }
   mm.shown = mm.intro ? [] : mm.shown;

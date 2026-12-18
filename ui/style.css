@@ -477,35 +477,35 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 /* the mood map */
 .mm-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 36px; min-height: 0; }
 .mm-area { position: sticky; top: 0; align-self: start; display: grid; place-items: center; min-height: 0; container-type: inline-size; }
-.mm-plot { width: min(100cqi, calc(100vh - 200px)); height: min(100cqi, calc(100vh - 200px)); touch-action: none; cursor: crosshair; user-select: none; }
+.mm-plot { width: min(100cqi, calc(100vh - 200px)); height: min(100cqi, calc(100vh - 200px)); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
 .mm-plot .field { fill: rgba(var(--on), .03); stroke: rgba(var(--on), .1); stroke-width: .25; }
-.mm-plot .grid { stroke: rgba(var(--on), .05); stroke-width: .2; }
-.mm-plot .axis { stroke: rgba(var(--on), .12); stroke-width: .25; }
+.mm-plot .world line, .mm-plot .world path, .mm-plot .song, .mm-plot .ripple { vector-effect: non-scaling-stroke; }
+.mm-plot .grid { stroke: rgba(var(--on), .05); stroke-width: 1px; }
+.mm-plot .axis { stroke: rgba(var(--on), .12); stroke-width: 1.5px; }
 .mm-plot .corner { font-size: 2.6px; fill: rgba(var(--on), .28); letter-spacing: .08em; text-transform: uppercase; }
 .mm-plot .axis-label { font-size: 2.4px; fill: rgba(var(--on), .4); letter-spacing: .04em; }
-.mm-plot .song { fill: var(--mood); opacity: .72; cursor: pointer; transition: opacity .3s, stroke-width .2s; transform-box: fill-box; transform-origin: center;
-  stroke: rgba(var(--on), .9); stroke-width: 0; }
-.mm-plot .song:hover, .mm-plot .song.lit { opacity: 1; stroke-width: .45; }
-.mm-plot .song.near { opacity: 1; }
+.mm-plot .song { fill: var(--mood); opacity: .72; cursor: pointer; transform-box: fill-box; transform-origin: center;
+  transition: opacity .35s, stroke-width .25s, transform .35s var(--ease), filter .35s; stroke: rgba(var(--on), .9); stroke-width: 0; }
+.mm-plot .song.near { opacity: .95; stroke: rgba(var(--on), .5); stroke-width: 1px; }
+.mm-plot .song.lit { opacity: 1; stroke: rgba(var(--on), .95); stroke-width: 2px; }
+.mm-plot .song.hot { opacity: 1; stroke: #fff; stroke-width: 2.5px; transform: scale(1.35); filter: drop-shadow(0 0 1.5px var(--mood)); }
 .mm-plot .song.fresh { animation: pop .6s var(--ease) both; }
 .mm-plot .song.bloom { animation: pop .7s var(--ease) var(--d) both; }
-.mm-plot .song.now { stroke: #fff; stroke-width: .5; opacity: 1; }
+.mm-plot .song.now { stroke: #fff; stroke-width: 3px; opacity: 1; }
 @keyframes pop { from { transform: scale(0); opacity: 0; } }
 .mm-plot .terrain { opacity: .42; pointer-events: none; }
 .mm-plot.intro .terrain { animation: field-in 1.4s ease both; }
 @keyframes field-in { from { opacity: 0; } }
-.mm-plot .trail path { fill: none; stroke-width: .3; stroke-linecap: round; pointer-events: none; }
-.mm-plot.intro .trail path { stroke-dasharray: 1; animation: draw 1.4s var(--ease) .9s both; }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-.mm-plot .threads line { stroke: var(--mood); stroke-width: .22; pointer-events: none; }
-.mm-plot.intro .threads { animation: field-in .6s ease .7s both; }
-.mm-plot .ripple { fill: none; stroke: var(--mood); stroke-width: .3; pointer-events: none; transform-box: fill-box; transform-origin: center;
+.mm-plot .trail path { fill: none; stroke-width: 2px; stroke-linecap: round; pointer-events: none; }
+.mm-plot.intro .trail path { animation: field-in 1.2s ease 1s both; }
+.mm-plot .ripple { fill: none; stroke: var(--mood); stroke-width: 2px; pointer-events: none; transform-box: fill-box; transform-origin: center;
   animation: ripple 2.4s cubic-bezier(.2, .6, .3, 1) infinite both; }
 @keyframes ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(4.5); opacity: 0; } }
 .mm-plot:focus-visible { outline: 1px solid rgba(var(--on), .25); outline-offset: 6px; border-radius: 10px; }
 .mm-plot .pin { pointer-events: none; }
 .mm-plot .pin .reach { fill: color-mix(in srgb, var(--accent) 8%, transparent); stroke: var(--accent); stroke-width: .2; stroke-opacity: .6; stroke-dasharray: 1 1; }
-.mm-plot.intro .pin { animation: pop .6s var(--ease) both; }
+.mm-plot .pin-body { transform-box: fill-box; transform-origin: center; }
+.mm-plot.intro .pin-body { animation: pop .6s var(--ease) both; }
 .mm-plot .pin .dot { fill: var(--accent); stroke: #fff; stroke-width: .5; transition: r .15s; }
 .mm-plot.dragging .pin .dot { r: 3.2; }
 .mm-hint { position: absolute; inset: auto 0 45% 0; text-align: center; opacity: .6; font-size: 13px; }
@@ -524,11 +524,11 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .mm-plot .goal { pointer-events: none; }
 .mm-plot .goal .ring { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: .45; }
 .mm-plot .goal .core { fill: var(--accent); }
-.mm-plot .way { stroke: var(--accent); stroke-width: .35; stroke-dasharray: 1.2 1; stroke-linecap: round; opacity: .75; pointer-events: none;
+.mm-plot .way { stroke: var(--accent); stroke-width: 2.5px; stroke-dasharray: 8px 7px; stroke-linecap: round; opacity: .75; pointer-events: none;
   animation: march 1.4s linear infinite; }
 @keyframes march { to { stroke-dashoffset: -2.2; } }
 .mm-plot.steering { cursor: grabbing; }
-.mm-plot .plan { fill: none; stroke: var(--accent); stroke-width: .6; stroke-dasharray: 0 1.3; stroke-linecap: round; opacity: .75; pointer-events: none; }
+.mm-plot .plan { fill: none; stroke: var(--accent); stroke-width: 4px; stroke-dasharray: 0 9px; stroke-linecap: round; opacity: .75; pointer-events: none; }
 .mm-side #mm-near .song { border-radius: 6px; padding-left: 8px; padding-right: 4px; transition: background .25s, box-shadow .25s; }
 .mm-side #mm-near .song.lit { background: rgba(var(--on), .05); box-shadow: inset 2px 0 0 var(--mood); }
 .mm-side .song.enter { animation: rise .35s var(--ease) both; }
@@ -538,7 +538,7 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
   .mm-body { grid-template-columns: minmax(0, 1fr); }
   .mm-plot { width: min(100cqi, 60vh); height: min(100cqi, 60vh); }
 }
-@media (prefers-reduced-motion: reduce) { .mm-plot .ripple { display: none; } .mm-plot .way { animation: none; } .mm-side .song.enter { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mm-plot .ripple { display: none; } .peek-row { animation: none; } .mm-plot .way { animation: none; } .mm-side .song.enter { animation: none; } }
 
 /* a song the model named that MusicBrainz does not know */
 .song.unknown .what b { opacity: .45; }
@@ -556,20 +556,36 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: 
 .thumb.fresh, .song .cover.fresh { animation: art-in .45s ease both; }   /* only as it first arrives */
 @keyframes art-in { from { filter: blur(6px); opacity: .4; } }
 
-.mm-peek { position: absolute; z-index: 2; display: flex; gap: 12px; align-items: center; width: 270px; padding: 10px; pointer-events: none;
+.mm-peek { position: absolute; z-index: 2; width: 280px; padding: 4px; transition: opacity .25s, transform .25s var(--ease);
   border-radius: 10px; background: color-mix(in srgb, var(--base) 90%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
   box-shadow: 0 14px 40px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(var(--on), .08), inset 3px 0 0 var(--mood); animation: rise .18s var(--ease) both; }
+.mm-peek.going { opacity: 0; transform: translateY(4px) scale(.98); pointer-events: none; }
+.peek-one { display: flex; gap: 12px; align-items: center; width: 100%; padding: 6px; border-radius: 7px; text-align: left; }
+.peek-one:hover { background: rgba(var(--on), .06); }
 .mm-peek .peek-art { width: 56px; height: 56px; flex: none; border-radius: 5px; }
+.peek-head { display: flex; align-items: baseline; gap: 10px; padding: 6px 8px 4px; font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+.peek-head span { flex: 1; }
+.peek-zoom { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--accent); }
+.peek-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+.peek-row { display: flex; gap: 10px; align-items: center; width: 100%; padding: 5px 8px; border-radius: 7px; text-align: left;
+  box-shadow: inset 0 0 0 transparent; transition: background .15s, box-shadow .15s; animation: rise .3s var(--ease) both; animation-delay: calc(var(--i, 0) * 25ms); }
+.peek-row:hover { background: rgba(var(--on), .07); box-shadow: inset 2px 0 0 var(--mood); }
+.mm-peek .peek-mini { width: 32px; height: 32px; flex: none; border-radius: 4px; }
+.peek-more { font-size: 11px; opacity: .5; padding: 6px 8px 4px; }
+.mm-zoom { position: absolute; right: 6px; top: 6px; z-index: 1; display: flex; align-items: center; gap: 4px; opacity: .45; transition: opacity .25s; }
+.mm-area:hover .mm-zoom, .mm-zoom:focus-within { opacity: 1; }
+.mm-zoom button { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; font-size: 15px; line-height: 1;
+  background: color-mix(in srgb, var(--base) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(var(--on), .1); }
+.mm-zoom button:hover:not(:disabled) { color: var(--accent); }
+.mm-zoom button:disabled { opacity: .35; }
+.mm-zoom .mm-whole { font-size: 11px; opacity: 0; transform: translateX(6px); pointer-events: none; transition: opacity .25s, transform .25s var(--ease); }
+.mm-zoom .mm-whole.on { opacity: 1; transform: none; pointer-events: auto; }
 .peek-words { display: grid; min-width: 0; gap: 1px; }
 .peek-words b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .peek-words span, .peek-words small { font-size: 11px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .peek-words .peek-moods { color: var(--mood); opacity: .9; }
 .song:has(.what.has-art) { align-items: center; }
 
-.mm-plot .lens { fill: rgba(var(--on), .04); stroke: rgba(var(--on), .35); stroke-width: .25; opacity: 0; pointer-events: none;
-  transition: opacity .25s; }
-.mm-plot .lens.on { opacity: 1; }
-.mm-plot .legs line { stroke: rgba(var(--on), .35); stroke-width: .2; }
 
 /* the way out to Spotify or Apple Music: small marks that light up on the row */
 .services { display: inline-flex; gap: 2px; }
