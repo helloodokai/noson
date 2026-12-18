@@ -11,6 +11,7 @@
 
 import "upnp";
 import "songs";
+import "moments";
 import "heard";
 import "notes";
 import "card";
@@ -762,6 +763,7 @@ fn config_dir() -> str uses Env, Alloc { return f"{home()}/.config/noson"; }
 fn cache_dir() -> str uses Env, Alloc { return f"{home()}/.cache/noson"; }
 fn songs_file() -> str uses Env, Alloc { return f"{config_dir()}/songs.csv"; }
 fn disliked_file() -> str uses Env, Alloc { return f"{config_dir()}/disliked.csv"; }
+fn moments_file() -> str uses Env, Alloc { return f"{config_dir()}/moments.csv"; }
 fn heard_file() -> str uses Env, Alloc { return f"{config_dir()}/heard.csv"; }
 fn settings_file() -> str uses Env, Alloc { return f"{config_dir()}/model.txt"; }
 fn facts_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.facts.json"; }
@@ -883,6 +885,33 @@ pub fn keep_thumb(title: str, artist: str, data: str) -> bool uses Env, Fs
 // --- disliked songs: the ones you turned down, kept as CSV like the saved ones ---
 
 // Every disliked song, oldest first.
+// --- your notes on moments: what you wrote while a song played, at a time and a place in the song ---
+
+// Every note, oldest first.
+pub fn moments() -> List[Moment] uses Env, Fs(read) {
+    return moments_from_csv(try_read_file(moments_file(), ""));
+}
+
+fn keep_moments(all: List[Moment]) -> List[Moment] uses Env, Fs(write) {
+    make_dir(config_dir());
+    write_file(moments_file(), moments_csv(all));
+    return all;
+}
+
+// Adds a note: id is the page's own (a time in milliseconds), at its local time ("2026-12-18 21:40"), pos the
+// seconds into the song when the note was begun (NO_POS on live radio), rooms where it was playing.
+pub fn add_moment(id: str, at: str, pos: i64, title: str, artist: str, album: str, source: str, rooms: str, text: str) -> List[Moment] uses Env, Fs
+  requires id.len > 0 and title.len > 0 and text.trim().len > 0 and text.len < 20000 and pos >= NO_POS
+{
+    var all = without_moment(moments(), id);
+    all.push(Moment { id: id, at: at, pos: pos, title: title, artist: artist, album: album, source: source, rooms: rooms, text: text.trim(), });
+    return keep_moments(all);
+}
+
+pub fn forget_moment(id: str) -> List[Moment] uses Env, Fs {
+    return keep_moments(without_moment(moments(), id));
+}
+
 pub fn disliked() -> List[Song] uses Env, Fs(read) {
     return songs_from_csv(try_read_file(disliked_file(), ""));
 }

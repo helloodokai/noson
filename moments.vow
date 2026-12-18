@@ -1,0 +1,50 @@
+// Your notes on a moment: something you wrote while a song played, kept with the song, the time of day and
+// how far into the song you were. Kept as CSV, oldest first. Pure: main.vow reads and writes the file.
+
+pub struct Moment { id: str, at: str, pos: i64, title: str, artist: str, album: str, source: str, rooms: str, text: str, }
+
+// pos is seconds into the song, or NO_POS for live radio, where there is no place in a song to keep.
+pub const NO_POS: i64 = -1;
+
+fn moment_line(m: Moment) -> str uses Alloc
+  example moment_line(Moment { id: "1", at: "2026-12-18 21:40", pos: 102, title: "Go!", artist: "A, B", album: "", source: "", rooms: "Kitchen", text: "the bridge", }) == "1,2026-12-18 21:40,102,Go!,\"A, B\",,,Kitchen,the bridge"
+{
+    return csv_line(list_of([m.id, m.at, f"{m.pos}", m.title, m.artist, m.album, m.source, m.rooms, m.text]));
+}
+
+pub fn moments_csv(all: List[Moment]) -> str uses Alloc
+  example moments_csv(list(Moment)) == "id,at,pos,title,artist,album,source,rooms,text\n"
+{
+    var out = "id,at,pos,title,artist,album,source,rooms,text\n";
+    for m in all { out = f"{out}{moment_line(m)}\n"; }
+    return out;
+}
+
+// The notes back from their CSV; rows that are not nine fields are skipped. A note may run over several lines.
+pub fn moments_from_csv(text: str) -> List[Moment] uses Alloc
+  example moments_from_csv("").len == 0
+  example moments_from_csv(moments_csv(list_of([Moment { id: "7", at: "2026-12-18 21:40", pos: 102, title: "Go!", artist: "A, B", album: "", source: "", rooms: "Kitchen", text: "first line\nsecond, \"quoted\"", }])))[0].text == "first line\nsecond, \"quoted\""
+  example moments_from_csv(moments_csv(list_of([Moment { id: "7", at: "2026-12-18 21:40", pos: -1, title: "Go!", artist: "", album: "", source: "6 Music", rooms: "", text: "x", }])))[0].pos == -1
+{
+    var out = list(Moment);
+    let rows = csv_rows(text);
+    for i in 1..json_len(rows, "") {
+        if json_len(rows, f"{i}") == 9 {
+            out.push(Moment { id: json_str(rows, f"{i}.0", ""), at: json_str(rows, f"{i}.1", ""),
+                              pos: parse_i64(json_str(rows, f"{i}.2", ""), NO_POS), title: json_str(rows, f"{i}.3", ""),
+                              artist: json_str(rows, f"{i}.4", ""), album: json_str(rows, f"{i}.5", ""),
+                              source: json_str(rows, f"{i}.6", ""), rooms: json_str(rows, f"{i}.7", ""),
+                              text: json_str(rows, f"{i}.8", ""), });
+        }
+    }
+    return out;
+}
+
+// The list without the note with this id.
+pub fn without_moment(all: List[Moment], id: str) -> List[Moment] uses Alloc
+  example without_moment(moments_from_csv("id,at,pos,title,artist,album,source,rooms,text\n1,a,0,t,,,,,x\n2,b,0,t,,,,,y\n"), "1").len == 1
+{
+    var out = list(Moment);
+    for m in all { if m.id != id { out.push(m); } }
+    return out;
+}

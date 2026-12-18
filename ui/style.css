@@ -918,3 +918,50 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
 .library-sub h3 svg { width: 16px; height: 16px; opacity: .7; }
 .library-sub input { font: inherit; font-size: 13px; color: inherit; background: rgba(var(--on), .07); border: 0; border-radius: 999px; padding: 6px 14px; outline: none; width: 200px; -webkit-user-select: text; user-select: text; }
 .tile .sub { font-size: 11px; opacity: .5; margin-top: -6px; }
+
+/* your notes on moments: the pencil, the box to write in, marks on the line, a note coming back, and the list */
+#jot { position: relative; }
+#jot.on::after { content: ""; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.pills { position: relative; }
+.jot-box { position: absolute; z-index: 6; top: calc(100% + 10px); left: -14px; width: min(480px, calc(100% + 28px)); padding: 12px 14px 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--base) 88%, transparent); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(var(--on), .08); animation: rise .25s var(--ease) both; }
+.jot-top { display: flex; align-items: baseline; gap: 10px; font-size: 11px; opacity: .6; font-variant-numeric: tabular-nums; }
+.jot-top span { flex: 1; }
+.jot-all { font-size: 11px; opacity: .9; }
+.jot-all:hover { color: var(--accent); }
+#jot-text { display: block; width: 100%; margin: 8px 0 6px; padding: 0; border: 0; outline: 0; resize: none; background: none; color: inherit;
+  font: inherit; font-size: 15px; line-height: 1.45; }
+#jot-text::placeholder { color: rgba(var(--on), .35); }
+.jot-acts { display: flex; align-items: center; gap: 12px; }
+.jot-hint { flex: 1; font-size: 10.5px; opacity: .35; }
+#jot-cancel { font-size: 12px; opacity: .6; }
+#jot-cancel:hover { opacity: 1; }
+.jot-list { list-style: none; margin: 10px 0 0; padding: 4px 0 0; border-top: 1px solid rgba(var(--on), .08); max-height: 190px; overflow-y: auto; }
+.moment { padding: 7px 0; }
+.moment + .moment { border-top: 1px solid rgba(var(--on), .05); }
+.moment-head { display: flex; align-items: center; gap: 8px; }
+.moment-at { font-size: 11px; opacity: .55; font-variant-numeric: tabular-nums; flex: 1; text-align: left; }
+.moment-at:not(:disabled):hover { opacity: 1; color: var(--accent); }
+.moment-drop { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; opacity: 0; transition: opacity .2s; }
+.moment-drop svg.icon { width: 13px; height: 13px; }
+.moment:hover .moment-drop, .moment-drop:focus-visible { opacity: .6; }
+.moment-drop:hover { opacity: 1; background: rgba(var(--on), .08); }
+.moment-text { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+.moment-song { font-size: 12px; font-weight: 600; margin-bottom: 1px; }
+.marks { grid-column: 1 / -1; grid-row: 1; position: relative; height: 3px; pointer-events: none; }
+.marks b { position: absolute; top: -3px; width: 3px; height: 9px; transform: translateX(-50%); border-radius: 2px;
+  background: rgb(var(--on)); pointer-events: auto; cursor: pointer; animation: field-in .5s ease both; }
+.art { position: relative; }
+.moment-say { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 10px 14px; border-radius: 9px; text-align: left; color: #fff;
+  background: color-mix(in srgb, var(--deep) 70%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: inset 2px 0 0 var(--accent), 0 10px 30px rgba(0, 0, 0, .35);
+  animation: rise .45s var(--ease) both; transition: opacity .6s var(--ease); }
+.moment-say.going { opacity: 0; }
+.moment-say small { display: block; font-size: 11px; opacity: .6; margin-bottom: 2px; font-variant-numeric: tabular-nums; }
+.moment-say span { font-size: 14px; line-height: 1.45; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.moment-entry { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 8px 0; align-items: start; }
+.moment-entry .cover { width: 40px; height: 40px; border-radius: 6px; position: relative; overflow: hidden; background: rgba(var(--on), .06) center / cover no-repeat; }
+.moment-one { list-style: none; margin: 0; padding: 0; }
+.moment-one .moment { padding: 0; }
+@media (prefers-reduced-motion: reduce) { .jot-box, .moment-say, .marks b { animation: none; } }

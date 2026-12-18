@@ -36,6 +36,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Room sound**: bass, treble and loudness for each room. The speaker keeps them, so they hold in every app.
 - **Saved songs**: keep what you like with its album art and notes; export as CSV or text.
 - **Not for me**: the minus beside Save marks a song you dislike: it is dimmed in Heard and left out of playlist and mood map suggestions. Turn on "Play them quietly" in Settings and, when one comes on (on the radio, say), the rooms playing it drop to 5 until the next song.
+- **Notes**: the pencil (or J) keeps a note on the moment: the song, the time and how far in you were. A small mark on the song's line shows where it is, and the note comes back on the cover when the song reaches that spot again (on the radio, when the song comes round). All notes, newest first, are a click away.
 - **Heard**: a log of everything that played, to go back to.
 - **The story** (optional): a model you choose (OpenAI, Anthropic, or Ollama on your own machine) writes
   about the track as it plays, with sources and pictures of the artist. You can pause it at any time.

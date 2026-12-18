@@ -139,6 +139,7 @@ function render() {
   if (!$("library").hidden) renderLibrary();
   if (!$("saved").hidden) renderSaved();
   if (!$("moodmap").hidden) moodMapFollows();
+  if (!$("moments").hidden) renderMoments();
   if (typeof mediaSync === "function") mediaSync();   // mediakeys.js
   if (typeof habitSync === "function") habitSync();   // habits.js
   if (typeof djSync === "function") djSync();         // dj.js
@@ -302,6 +303,7 @@ function renderNow() {
   $("nope").setAttribute("aria-pressed", String(isDisliked(t)));
   $("nope").dataset.tip = isDisliked(t) ? "Not for me (again to undo)  −" : "Not for me  −";
   showLike(t);
+  showMoments(g);
   document.title = t.title ? `${t.title} · ${t.artist || t.source || "Noson"}` : "Noson";
 
   const on = playing(g);
@@ -325,8 +327,9 @@ function renderNow() {
 function tick() {
   const g = current();
   if (!g) return;
-  if (live(g)) { $("pos").textContent = playing(g) ? "Live" : "Paused"; return; }
+  if (live(g)) { $("pos").textContent = playing(g) ? "Live" : "Paused"; momentTick(g, 0); return; }
   const pos = Math.min(g.track.duration, clock.pos + (playing(g) ? (Date.now() - clock.at) / 1000 : 0));
+  momentTick(g, pos);
   $("done").style.width = `${(pos / g.track.duration) * 100}%`;
   $("pos").textContent = hms(pos);
   $("left").textContent = "-" + hms(g.track.duration - pos);
