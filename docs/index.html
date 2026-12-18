@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noson: every room, one little app</title>
-<meta name="description" content="A small, fast controller for your Sonos speakers. Play, group rooms and turn them up from a window or the menu bar. For macOS and Linux. An Odokai app, written in Vow.">
+<meta name="description" content="A small, fast controller for your Sonos speakers, with a model of your choice built in: the story of every song, a mood map, playlists, and a house you can just ask. For macOS and Linux. An Odokai app, written in Vow.">
 <link rel="icon" href="favicon.png">
 <meta property="og:title" content="Noson">
 <meta property="og:description" content="Every room, one little app. A small, fast controller for your Sonos speakers.">
@@ -115,6 +115,20 @@ nav .get { background: var(--orange); color: #fff; padding: 6px 14px; border-rad
 .tile.menubar img { border-radius: 14px; margin-top: 26px; }
 
 
+/* ---------- the model's screens ---------- */
+.gallery { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 100px; max-width: 1280px; }
+.gallery figure { margin: 0; }
+.gallery .mac img { opacity: 1; transform: none; }
+.gallery figcaption { margin-top: 16px; font-size: 15px; color: rgba(255,255,255,.72); }
+.gallery figcaption b { color: var(--ink); font-weight: 600; }
+
+/* ---------- the little things ---------- */
+.more { padding: 160px 0 0; }
+.more-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 34px 36px; margin-top: 56px; }
+.more-grid div { border-top: 1px solid var(--line); padding-top: 18px; }
+.more-grid h3 { font-size: 19px; letter-spacing: -.015em; margin-bottom: 6px; }
+.more-grid p { color: var(--dim); font-size: 15px; line-height: 1.5; margin: 0; }
+
 /* ---------- privacy ---------- */
 .split { display: grid; grid-template-columns: 1fr 1.25fr; gap: 64px; align-items: center; padding: 160px 0 0; }
 .split .mac { aspect-ratio: 16 / 10; }
@@ -177,9 +191,12 @@ footer .sp { flex: 1; }
   .floaters img:nth-child(even) { display: none; }   /* only the top two fit beside the words */
   .band { height: auto; padding: 110px 0 90px; } .band .wrap { padding-bottom: 0; } .duo { grid-template-columns: 1fr; }
   .ai-grid { grid-template-columns: 1fr; gap: 28px; margin-top: 60px; }
+  .more-grid { grid-template-columns: 1fr 1fr; gap: 28px; }
+  .gallery { grid-template-columns: 1fr; gap: 44px; margin-top: 60px; }
 }
 @media (max-width: 600px) {
   .floaters { display: none; }   /* no room beside the words */
+  .more-grid { grid-template-columns: 1fr; }
 }
 .mobile-steps { display: none; }
 .mobile-steps h3 { font-size: 32px; margin-bottom: 12px; } .mobile-steps p { color: var(--dim); margin: 0 0 22px; }
@@ -200,6 +217,7 @@ footer .sp { flex: 1; }
   <a class="brand" href="./"><img src="img/icon.png" alt="">Noson</a>
   <a class="hide" href="#tour">Tour</a>
   <a class="hide" href="#ai">AI</a>
+  <a class="hide" href="#more">Features</a>
   <a class="hide" href="#private">Privacy</a>
   <a class="hide" href="https://github.com/helloodokai/noson">GitHub</a>
   <a class="hide" href="#support">Support</a>
@@ -216,7 +234,7 @@ footer .sp { flex: 1; }
   <div class="wrap" style="position:relative;z-index:2">
     <img class="icon" src="img/icon.png" alt="Noson">
     <h1>Every room.<br><span>One little app.</span></h1>
-    <p class="lede">Noson is a small, fast controller for your <b>Sonos</b> speakers, with AI liner notes for whatever's playing. Right from your menu bar.</p>
+    <p class="lede">Noson is a small, fast controller for your <b>Sonos</b> speakers, with a model of your choice built in. It tells you the story of every song, maps your music by mood, and does what you ask. Right from your menu bar.</p>
     <div class="cmd">
       <code>curl -fsSL https://raw.githubusercontent.com/helloodokai/noson/main/install.sh | sh</code>
       <button type="button" data-copy>Copy</button>
@@ -236,7 +254,7 @@ footer .sp { flex: 1; }
       <div class="steps">
         <div class="step on"><div class="eyebrow">Now playing</div><h3>The cover, big. The controls, simple.</h3><p>Every group at a glance, with a volume for each room. The whole window takes its colours from the album.</p></div>
         <div class="step"><div class="eyebrow">Rooms</div><h3>Drag to group. Drag to turn up.</h3><p>Drop one room onto another and they play together. Drag a room up or down to set its volume. Drag it out to let it play on its own.</p></div>
-        <div class="step"><div class="eyebrow">Notes</div><h3>Liner notes, written live.</h3><p>A model of your choice writes about the track while it plays, with its sources. It always says which model wrote it.</p></div>
+        <div class="step"><div class="eyebrow">The story</div><h3>Liner notes, written live.</h3><p>A model of your choice writes about the track while it plays, with its sources, and your own notes on the song sit beside it. It always says which model wrote it.</p></div>
         <div class="step"><div class="eyebrow">Saved</div><h3>Keep what you love.</h3><p>One click saves the song, its cover and its notes. Export the lot as CSV or text whenever you like.</p></div>
         <div class="step"><div class="eyebrow">Heard</div><h3>What was that song?</h3><p>Every track that played, in which room and when. Search it by song, artist or album.</p></div>
         <div class="step"><div class="eyebrow">Playlist</div><h3>Twenty more like this.</h3><p>Ask for a playlist that follows the song on now, then take it to Spotify or Apple Music.</p></div>
@@ -253,7 +271,7 @@ footer .sp { flex: 1; }
     </div>
     <div class="mobile-steps">
       <div><div class="eyebrow">Now playing</div><h3>The cover, big. The controls, simple.</h3><p>Every group at a glance, with a volume for each room.</p><div class="mac"><img src="img/now.jpg" alt=""></div></div>
-      <div><div class="eyebrow">Notes</div><h3>Liner notes, written live.</h3><p>A model of your choice writes about the track while it plays.</p><div class="mac"><img src="img/notes.jpg" alt="" loading="lazy"></div></div>
+      <div><div class="eyebrow">The story</div><h3>Liner notes, written live.</h3><p>A model of your choice writes about the track while it plays.</p><div class="mac"><img src="img/notes.jpg" alt="" loading="lazy"></div></div>
       <div><div class="eyebrow">Saved</div><h3>Keep what you love.</h3><p>The song, its cover and its notes, one click.</p><div class="mac"><img src="img/saved.jpg" alt="" loading="lazy"></div></div>
       <div><div class="eyebrow">Playlist</div><h3>Twenty more like this.</h3><p>For Spotify or Apple Music.</p><div class="mac"><img src="img/playlist.jpg" alt="" loading="lazy"></div></div>
     </div>
@@ -266,41 +284,74 @@ footer .sp { flex: 1; }
   <div class="reveal">
     <div class="eyebrow">Integrated AI</div>
     <h2 class="big">Know what<br>you're hearing.</h2>
-    <p class="lede" style="margin-top:22px">Open the notes and a model writes about the song as it plays: where it's from, how it sounds, what's worth knowing. Pick OpenAI or Anthropic with your own key, or keep it all on your own machine with Ollama.</p>
+    <p class="lede" style="margin-top:22px">The model isn't a chat box bolted on the side. It writes the story of the song as it plays, sizes up how it sounds, learns your taste, fills the room with music that fits, and runs the house when you ask. Pick OpenAI or Anthropic with your own key, or keep it all on your own machine with Ollama.</p>
     <div class="chips"><span>OpenAI</span><span>Anthropic</span><span>Ollama, local or cloud</span><span>Web search with sources</span><span>Off until you turn it on</span></div>
   </div>
   <div class="film reveal"><video src="img/noson.mp4" poster="img/noson-poster.jpg" muted loop playsinline autoplay preload="metadata" aria-label="Noson in 30 seconds: liner notes written live by the model you choose"></video></div>
   </div>
   <div class="wrap ai-grid">
-    <div class="reveal"><h3>Written live</h3><p>The notes appear as the model writes them, beside the cover, and follow the music to the next track.</p></div>
-    <div class="reveal"><h3>With sources</h3><p>Turn on web search and the notes link to where each fact came from.</p></div>
-    <div class="reveal"><h3>A sound card</h3><p>Genre, era, moods and a radar of energy, brightness, dance, acoustic, vocals and tempo, tinted the colour of the song.</p></div>
-    <div class="reveal"><h3>Any model</h3><p>OpenAI, Anthropic, or any Ollama model, on your Mac or in Ollama Cloud. Noson always says which one wrote it.</p></div>
-    <div class="reveal"><h3>A mood map</h3><p>Everything you&rsquo;ve heard, placed by feel. Drag to a mood and see your songs there, or find new ones.</p></div>
-    <div class="reveal"><h3>Your key, your Mac</h3><p>Keys live in the system keychain. Nothing is sent anywhere until you ask for notes.</p></div>
+    <div class="reveal"><h3>The story, written live</h3><p>Who made it, how and why, appearing beside the cover as the model writes, with pictures of the artist. Turn on web search and every fact links to where it came from.</p></div>
+    <div class="reveal"><h3>Ask your house</h3><p>Press A and say &ldquo;something mellow for the kitchen while I cook&rdquo; or &ldquo;turn the den down and play what I liked last Sunday&rdquo;. The model writes a short plan and Noson does each step, showing you as it goes.</p></div>
+    <div class="reveal"><h3>A sound card</h3><p>Genre, era, three moods and a radar of energy, brightness, dance, acoustic, vocals and tempo, steered by the song&rsquo;s real BPM, genres and year from Deezer.</p></div>
+    <div class="reveal"><h3>A mood map</h3><p>Everything you&rsquo;ve heard, placed by feel. Drag the dot to a mood to see your songs there, or ask for new ones, checked against MusicBrainz so nothing is made up.</p></div>
+    <div class="reveal"><h3>Mood radio</h3><p>Fill the room with songs that feel like the dot, or drift from one mood to another, calm to lively over an hour. It plays from the Sonos queue, so Noson can close.</p></div>
+    <div class="reveal"><h3>Your taste</h3><p>A short profile the model writes from what you saved, turned down and skipped, and when you listen. It&rsquo;s yours to edit, and everything else leans on it.</p></div>
+    <div class="reveal"><h3>A DJ between songs</h3><p>When one song ends, one line on how the next follows it: a shared producer, a sample, a scene, a turn in mood.</p></div>
+    <div class="reveal"><h3>Twenty more like this</h3><p>A playlist that starts from the song on now. Play it straight on your Sonos, or save it to Spotify as a playlist of your own.</p></div>
+    <div class="reveal"><h3>Your week</h3><p>A short note on how your listening went: artists new to you, the moods and energy of what you played, and the rooms it played in.</p></div>
+  </div>
+  <div class="wrap gallery">
+    <figure class="reveal"><div class="mac"><img src="img/ask.jpg" alt="Ask your house: a request in plain words, the model's plan, and each step ticked off as Noson does it" loading="lazy"></div><figcaption><b>Ask your house.</b> Say it in your own words; every step shows as it happens.</figcaption></figure>
+    <figure class="reveal"><div class="mac"><img src="img/moodmap.jpg" alt="The mood map: songs placed by brightness and energy, with mood radio and the songs near the dot" loading="lazy"></div><figcaption><b>The mood map.</b> Your songs by feel, and a radio that stays there or drifts.</figcaption></figure>
+    <figure class="reveal"><div class="mac"><img src="img/listening.jpg" alt="Your listening: the model's note on your week, new artists, genres and moods, and your taste" loading="lazy"></div><figcaption><b>Your week and your taste.</b> Written from what you played, and yours to edit.</figcaption></figure>
+  </div>
+  <div class="wrap reveal" style="position:relative;margin-top:70px;max-width:1280px">
+    <p class="small" style="font-size:16px;max-width:760px">Any model: OpenAI, Anthropic, or any Ollama model on your own computer or in Ollama Cloud. Noson always says which one wrote what. Keys stay in the system keychain, and nothing is sent anywhere until you turn a feature on.</p>
   </div>
 </section>
 
 <div class="wrap">
   <div class="bento">
     <div class="tile w4 menubar reveal"><div class="eyebrow">Menu bar</div><h3>Always one click away.</h3><p>Play, pause and volume for every room, without opening the window. Noson keeps running when you close it.</p><img src="img/desk.jpg" alt="" loading="lazy"></div>
-    <div class="tile w2 cream reveal"><div class="num">0</div><h3>accounts</h3><p>No sign-in, no cloud. Noson talks to your speakers on your own network.</p></div>
+    <div class="tile w2 reveal"><div class="num">0</div><h3>accounts</h3><p>No sign-in, no cloud. Noson talks to your speakers on your own network.</p></div>
     <div class="tile w2 reveal"><div class="num">20</div><h3>song playlists</h3><p>Starting from whatever's on, ready to import.</p></div>
-    <div class="tile w2 reveal"><div class="num">2</div><h3>platforms</h3><p>macOS and Linux, from one line in a terminal.</p></div>
+    <div class="tile w2 reveal"><div class="num">5</div><h3>when it&rsquo;s not for you</h3><p>Mark a song not for you and, when it comes on again, the rooms playing it drop to 5 until it&rsquo;s over. It&rsquo;s kept out of every suggestion too.</p></div>
     <div class="tile w2 reveal"><div class="num">1</div><h3>click to save</h3><p>The song, its cover and its notes, kept together.</p></div>
+    <div class="tile w2 cream reveal"><div class="num">2</div><h3>platforms</h3><p>macOS and Linux, from one line in a terminal.</p></div>
     <div class="tile w3 reveal"><div class="eyebrow">Favourites</div><h3>Your Sonos favourites, as covers.</h3><p>Pick one and it plays in the room you're looking at.</p><div class="shot"><img src="img/favourites.jpg" alt="Favourites as a grid of covers" loading="lazy"></div></div>
     <div class="tile w3 reveal"><div class="eyebrow">Heard</div><h3>A diary of everything that played.</h3><p>Searchable, by day and by room.</p><div class="shot"><img src="img/heard.jpg" alt="The Heard list" loading="lazy"></div></div>
   </div>
 </div>
 
 <div class="wrap">
+  <section class="more" id="more">
+    <div class="reveal">
+      <div class="eyebrow">And the little things</div>
+      <h2 class="mid">Made for living with.</h2>
+    </div>
+    <div class="more-grid">
+      <div class="reveal"><h3>Notes on a moment</h3><p>Press J to jot something at this point in the song. A mark sits on its line, and the note comes back on the cover when the song reaches that spot again.</p></div>
+      <div class="reveal"><h3>Move the music</h3><p>Send what&rsquo;s playing, queue and all, to another room without a gap. The room it leaves goes quiet.</p></div>
+      <div class="reveal"><h3>Room habits</h3><p>When music starts, a quiet line says how loud this room usually plays at this time of day, with a tap to set it.</p></div>
+      <div class="reveal"><h3>Up next</h3><p>The room&rsquo;s queue: play any track, drag to reorder, remove one or clear the lot.</p></div>
+      <div class="reveal"><h3>Even out</h3><p>A group of mismatched speakers levels to their average in one tap, or stays even as you turn it up.</p></div>
+      <div class="reveal"><h3>Room sound</h3><p>Bass, treble and loudness for each room, kept on the speaker so they hold in every app.</p></div>
+      <div class="reveal"><h3>Your Spotify</h3><p>Sign in once and your playlists sit under Favourites, playing through your Sonos&rsquo;s own Spotify account.</p></div>
+      <div class="reveal"><h3>Open it anywhere</h3><p>Every song has a little icon that opens it in Spotify or Apple Music, the app or the web.</p></div>
+      <div class="reveal"><h3>An aura that keeps time</h3><p>A glow in the song&rsquo;s colours breathes behind the cover with a groove of its own, building and falling with the song.</p></div>
+      <div class="reveal"><h3>Media keys</h3><p>Play, pause and skip from your keyboard or headphones, with the song in Control Center on a Mac.</p></div>
+      <div class="reveal"><h3>Every room&rsquo;s speaker</h3><p>Each room shows what kind of speaker it is, from a portable to a soundbar or a sub.</p></div>
+      <div class="reveal"><h3>All from the keyboard</h3><p>Space, arrows, + to save, &minus; for not for me, N for the story, P for more, U for up next, A to ask.</p></div>
+    </div>
+  </section>
+
   <section class="split" id="private">
     <div class="reveal">
       <div class="eyebrow">Private by design</div>
       <h2 class="mid">Nothing leaves your Mac you didn't ask for.</h2>
       <ul class="ticks">
         <li>Talks to your speakers directly, on your network</li>
-        <li>Online only for covers, artist pictures, the model you pick, and GitHub when you check for updates</li>
+        <li>Online only for covers, artist pictures, song facts from Deezer and MusicBrainz, Spotify if you sign in, the model you pick, and GitHub for updates</li>
         <li>Keys stay in the system keychain</li>
         <li>No analytics, no tracking</li>
         <li>Clear any of it from Settings, any time</li>
