@@ -35,7 +35,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
 - **Aura**: a soft glow in the song's colours breathes behind the cover, swelling on the beat. Sonos doesn't share the sound itself, so it's an impression made from the song's tempo, energy and the room's volume, not a measurement.
 - **Room sound**: bass, treble and loudness for each room. The speaker keeps them, so they hold in every app.
 - **Saved songs**: keep what you like with its album art and notes; export as CSV or text.
-- **Not for me**: the minus beside Save marks a song you dislike: it is dimmed in Heard and left out of playlist and mood map suggestions.
+- **Not for me**: the minus beside Save marks a song you dislike: it is dimmed in Heard and left out of playlist and mood map suggestions. Turn on "Play them quietly" in Settings and, when one comes on (on the radio, say), the rooms playing it drop to 5 until the next song.
 - **Heard**: a log of everything that played, to go back to.
 - **The story** (optional): a model you choose (OpenAI, Anthropic, or Ollama on your own machine) writes
   about the track as it plays, with sources and pictures of the artist. You can pause it at any time.
@@ -43,7 +43,7 @@ from a window or from the menu bar. No account, no sign-in, no cloud: it talks t
   three moods, and a radar of energy, brightness, danceability, acoustic, vocals and tempo. It's the model's
   judgement, guided by the song's measured tempo, genres and year from [Deezer](https://developers.deezer.com)'s
   open catalogue, which the card also shows.
-- **Mood map** (optional): every song you've heard, placed by its sound card, brightness across and energy up. Settings can place songs in the background while Noson is open.
+- **Mood map** (optional): every song you've heard, placed by its sound card, brightness across and energy up. A soft colour field shows where your listening sits, a trail joins your last few songs, and the songs nearest the dot light up, ready to play. Settings can place songs in the background while Noson is open.
   Drag the dot to a feel to see your songs near it, and ask the model for new ones there.
   Songs the model names are checked against [MusicBrainz](https://musicbrainz.org); any it doesn't know are marked.
 - **More like this** (optional): ask the same model for 20 songs that follow the one playing, then export them

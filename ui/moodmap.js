@@ -1,6 +1,7 @@
-/* The mood map: every song heard, placed by its sound card (brightness across, energy up). Drag the dot to a
-   feel to see your own songs near it, and ask the model for new ones there. Uses listen.js's askCard, readable,
-   svg, wait and openNotes, and playlist.js's serviceLinks. */
+/* The mood map: every song heard, placed by its sound card (brightness across, energy up), over a soft field
+   coloured by where your listening lives. Drag the dot to a feel to see your own songs near it, play them, or ask
+   the model for new ones there. A trail joins the last songs heard. Uses listen.js's askCard, readable, svg, wait
+   and openNotes, and extras.js's playSongs and playlist.js's serviceLinks. */
 
 const mm = {
   songs: [],          // [{title, artist, album, source, plays, card}], card parsed or null
@@ -13,11 +14,17 @@ const mm = {
   picks: [],          // [{title, artist}]
   by: "",
   error: "",
+  trail: [],          // the last songs heard, newest first: [{title, artist}]
+  intro: false,       // the map has just opened: it blooms in once
+  playing: "",        // the song on now, as key(), so a change redraws the trail
+  shown: [],          // keys of the songs listed near the spot, so only new rows slide in
 };
 
 const PAD = 8, SIZE = 100, IN = 4;                         // IN keeps the songs inside the frame
 const at = v => PAD + IN + (SIZE - 2 * PAD - 2 * IN) * v / 10;   // a score as a place on the plot
 const score = px => Math.max(0, Math.min(10, Math.round((px - PAD - IN) / (SIZE - 2 * PAD - 2 * IN) * 100) / 10));
+const key = s => `${s.title}\n${s.artist}`;
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const ENERGY = ["Still", "Still", "Still", "Calm", "Calm", "Steady", "Steady", "Lively", "Lively", "Intense", "Intense"];
 const LIGHT = ["dark", "dark", "dark", "moody", "moody", "even", "even", "warm", "warm", "bright", "bright"];
@@ -35,15 +42,21 @@ const unplaced = () => mm.songs.filter(s => !s.card && !isProgramme(s));   // ra
 const dist = (s, p) => Math.hypot(s.card.scores.brightness - p.b, s.card.scores.energy - p.e);
 const nearest = () => placed().sort((x, y) => dist(x, mm.spot) - dist(y, mm.spot)).slice(0, 6);
 const asTrack = s => ({ title: s.title, artist: s.artist, album: s.album, source: s.source, art: "" });
+const moodOf = s => readable(s.card.colour) || "var(--accent)";
 
 async function openMoodMap() {
   for (const id of overlays) $(id).hidden = id !== "moodmap";
-  const list = await vow.mood_songs().catch(() => []);
+  const [list, heard] = await Promise.all([vow.mood_songs().catch(() => []), vow.history("", 12).catch(() => [])]);
   mm.songs = list.map(s => { let card = null; try { card = s.card ? JSON.parse(s.card) : null; } catch (_) {} return { ...s, card }; });
+  mm.trail = heard;
   const g = current();
+  mm.playing = g ? key(g.track) : "";
   const now = g && mm.songs.find(s => sameTrack(s, g.track) && s.card);
   if (now) mm.spot = { e: now.card.scores.energy, b: now.card.scores.brightness };
+  mm.intro = !calm();
+  mm.shown = [];
   renderMoodMap();
+  mm.intro = false;
 }
 
 function closeMoodMap() {
@@ -52,12 +65,68 @@ function closeMoodMap() {
   stopMoodPicks();
 }
 
+// the song on now changed while the map is open: the trail and the ripple follow it (app.js calls this)
+async function moodMapFollows() {
+  const g = current();
+  if ($("moodmap").hidden || !g || key(g.track) === mm.playing) return;
+  mm.playing = key(g.track);
+  mm.trail = await vow.history("", 12).catch(() => mm.trail);
+  renderMoodMap();
+}
+
+// ---------- the field: a soft wash of the songs' own colours, thickest where most of them sit ----------
+
+const RGB = document.createElement("canvas").getContext("2d");
+function rgbOf(colour) {
+  RGB.fillStyle = "#c8c8dc";
+  RGB.fillStyle = colour;
+  const h = RGB.fillStyle;
+  return h.startsWith("#") ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : [200, 200, 220];
+}
+
+function field() {
+  const N = 64, c = document.createElement("canvas");
+  c.width = c.height = N;
+  const x = c.getContext("2d"), img = x.createImageData(N, N);
+  const pts = placed().map(s => ({ b: s.card.scores.brightness, e: s.card.scores.energy, w: 1 + Math.min(s.plays, 8) * .2, rgb: rgbOf(moodOf(s)) }));
+  const span = SIZE - 2 * PAD, inner = SIZE - 2 * PAD - 2 * IN, spread = 2 * 1.3 * 1.3;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const b = (span * (i + .5) / N - IN) / inner * 10, e = 10 - (span * (j + .5) / N - IN) / inner * 10;
+    let sum = 0, r = 0, g = 0, bl = 0;
+    for (const p of pts) {
+      const k = p.w * Math.exp(-((p.b - b) ** 2 + (p.e - e) ** 2) / spread);
+      sum += k; r += k * p.rgb[0]; g += k * p.rgb[1]; bl += k * p.rgb[2];
+    }
+    const o = (j * N + i) * 4;
+    if (sum > 1e-4) { img.data[o] = r / sum; img.data[o + 1] = g / sum; img.data[o + 2] = bl / sum; }
+    img.data[o + 3] = 255 * (1 - Math.exp(-sum * .55));
+  }
+  x.putImageData(img, 0, 0);
+  return c.toDataURL();
+}
+
+// a smooth line through points (Catmull-Rom as curves)
+function smooth(p) {
+  if (p.length < 2) return "";
+  let d = `M${p[0][0]} ${p[0][1]}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], n = p[i + 2] || c;
+    d += ` C${b[0] + (c[0] - a[0]) / 10} ${b[1] + (c[1] - a[1]) / 10} ${c[0] - (n[0] - b[0]) / 10} ${c[1] - (n[1] - b[1]) / 10} ${c[0]} ${c[1]}`;
+  }
+  return d;
+}
+
 // ---------- the plot ----------
 
 function plot() {
-  const box = svg("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, class: "mm-plot", role: "img" });
-  svg("title", {}, box).textContent = "Your songs by feel: brightness across, energy up";
+  const box = svg("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, class: "mm-plot" + (mm.intro ? " intro" : ""), role: "img", tabindex: "0" });
+  svg("title", {}, box).textContent = "Your songs by feel: brightness across, energy up. Arrow keys move the dot.";
+  const defs = svg("defs", {}, box);
+  const clip = svg("clipPath", { id: "mm-clip" }, defs);
+  svg("rect", { x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD, rx: 2 }, clip);
   svg("rect", { x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD, rx: 2, class: "field" }, box);
+  if (placed().length) svg("image", { href: field(), x: PAD, y: PAD, width: SIZE - 2 * PAD, height: SIZE - 2 * PAD,
+                                      preserveAspectRatio: "none", "clip-path": "url(#mm-clip)", class: "terrain" }, box);
   for (const v of [2.5, 5, 7.5]) {
     svg("line", { x1: at(v), y1: PAD, x2: at(v), y2: SIZE - PAD, class: v === 5 ? "axis" : "grid" }, box);
     svg("line", { x1: PAD, y1: at(v), x2: SIZE - PAD, y2: at(v), class: v === 5 ? "axis" : "grid" }, box);
@@ -72,47 +141,102 @@ function plot() {
   side.textContent = "calm  ·  energy  ·  intense";
 
   const g = current();
-  const lensRing = svg("circle", { r: 8, class: "lens", cx: -50, cy: -50 }, box);
-  const dots = svg("g", { class: "dots" }, box);
-  const where = [];                                 // each dot's own place, for the lens to spread from
+  const spotXY = () => [at(mm.spot.b), at(10 - mm.spot.e)];
+  const [px, py] = spotXY();
+  const where = new Map();                          // key -> each dot's own place, for the lens, threads and trail
   for (const s of placed()) {
-    const [dx, dy] = nudge(`${s.title}\n${s.artist}`);
-    const x = at(s.card.scores.brightness) + dx, y = at(10 - s.card.scores.energy) + dy;
-    const now = g && sameTrack(s, g.track);
-    const dot = svg("circle", { cx: x, cy: y, r: 1.3 + Math.min(s.plays, 8) * .22, class: now ? "song now" : s.fresh ? "song fresh" : "song",
-                                style: `--mood: ${readable(s.card.colour) || "var(--accent)"}` }, dots);
+    const [dx, dy] = nudge(key(s));
+    where.set(key(s), { s, x: at(s.card.scores.brightness) + dx, y: at(10 - s.card.scores.energy) + dy, r: 1.3 + Math.min(s.plays, 8) * .22 });
+  }
+
+  // the trail: the last songs heard, oldest faint, joined in the order they played
+  const stops = [];
+  for (const p of [...mm.trail.slice(0, 8)].reverse()) {
+    const w = where.get(key(p));
+    if (w && (!stops.length || stops[stops.length - 1] !== w)) stops.push(w);
+  }
+  const trail = svg("g", { class: "trail" }, box);
+  if (stops.length > 1) {
+    const a = stops[0], z = stops[stops.length - 1];
+    const grad = svg("linearGradient", { id: "mm-trail", gradientUnits: "userSpaceOnUse", x1: a.x, y1: a.y, x2: z.x, y2: z.y }, defs);
+    svg("stop", { offset: "0", style: "stop-color: rgb(var(--on)); stop-opacity: 0" }, grad);
+    svg("stop", { offset: "1", style: "stop-color: rgb(var(--on)); stop-opacity: .4" }, grad);
+    svg("path", { d: smooth(stops.map(w => [w.x, w.y])), pathLength: "1", stroke: "url(#mm-trail)" }, trail);
+  }
+
+  const threads = svg("g", { class: "threads" }, box);
+  const lensRing = svg("circle", { r: 8, class: "lens", cx: -50, cy: -50 }, box);
+  const legs = svg("g", { class: "legs" }, box);
+  const ripples = svg("g", { class: "ripples" }, box);
+  const dots = svg("g", { class: "dots" }, box);
+  for (const w of where.values()) {
+    const s = w.s, now = g && sameTrack(s, g.track);
+    const dot = svg("circle", { cx: w.x, cy: w.y, r: w.r, class: "song" + (now ? " now" : "") + (s.fresh ? " fresh" : "") + (mm.intro ? " bloom" : ""),
+                                style: `--mood: ${moodOf(s)}; --d: ${Math.round(Math.hypot(w.x - px, w.y - py) * 8)}ms` }, dots);
     svg("title", {}, dot).textContent = `${s.title}${s.artist ? `, ${s.artist}` : ""} · ${s.card.genre}`;
-    where.push({ dot, x, y, r: Number(dot.getAttribute("r")) });
+    w.dot = dot;
     dot.onpointerdown = e => e.stopPropagation();
     dot.onclick = () => openNotes(asTrack(s), false);
-    dot.onpointerenter = () => peek(s, dot);
-    dot.onpointerleave = () => { $("mm-peek").hidden = true; };
+    dot.onpointerenter = () => { peek(s, dot); rowLit(key(s), true); };
+    dot.onpointerleave = () => { $("mm-peek").hidden = true; rowLit(key(s), false); };
+    if (now) for (const i of [0, 1]) svg("circle", { cx: w.x, cy: w.y, r: w.r, class: "ripple", style: `--mood: ${moodOf(s)}; animation-delay: ${i * 1.2}s` }, ripples);
     s.fresh = false;
   }
 
-  const pin = svg("g", { class: "pin", transform: `translate(${at(mm.spot.b)} ${at(10 - mm.spot.e)})` }, box);
+  const pin = svg("g", { class: "pin", transform: `translate(${px} ${py})` }, box);
   svg("circle", { r: 9, class: "reach" }, pin);
   svg("circle", { r: 2.4, class: "dot" }, pin);
 
-  const move = e => {
-    const r = box.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width * SIZE, y = (e.clientY - r.top) / r.height * SIZE;
-    mm.spot = { b: score(x), e: 10 - score(y) };
-    pin.setAttribute("transform", `translate(${at(mm.spot.b)} ${at(10 - mm.spot.e)})`);
+  // threads from the dot to the songs nearest it, which light up; redrawn as the dot moves
+  const tie = (x, y) => {
+    const near = new Set(nearest().map(key));
+    threads.replaceChildren();
+    for (const [k, w] of where) {
+      w.dot.classList.toggle("near", near.has(k));
+      const far = Math.hypot(w.x - x, w.y - y);       // a thread fades the further it reaches
+      if (near.has(k) && far < 40) svg("line", { x1: x, y1: y, x2: w.x, y2: w.y, style: `--mood: ${moodOf(w.s)}; opacity: ${(.6 * (1 - far / 40)).toFixed(2)}` }, threads);
+    }
+  };
+  let glide = 0;
+  const place = (x, y) => { pin.setAttribute("transform", `translate(${x} ${y})`); tie(x, y); };
+  const goTo = (spot, slow) => {
+    const [fx, fy] = (pin.getAttribute("transform").match(/[-\d.]+/g) || [px, py]).map(Number);
+    mm.spot = spot;
+    const [tx, ty] = spotXY();
     renderSpot();
+    cancelAnimationFrame(glide);
+    if (!slow || calm()) { place(tx, ty); return; }
+    const start = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - start) / 380), e = 1 - Math.pow(1 - t, 3);
+      place(fx + (tx - fx) * e, fy + (ty - fy) * e);
+      if (t < 1) glide = requestAnimationFrame(step);
+    };
+    glide = requestAnimationFrame(step);
+  };
+  const spotAt = e => {
+    const r = box.getBoundingClientRect();
+    return { b: score((e.clientX - r.left) / r.width * SIZE), e: 10 - score((e.clientY - r.top) / r.height * SIZE) };
   };
   box.onpointerdown = e => {
     box.setPointerCapture(e.pointerId);
     box.classList.add("dragging");
-    move(e);
-    box.onpointermove = move;
+    goTo(spotAt(e), true);
+    box.onpointermove = m => goTo(spotAt(m), false);
   };
   box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; box.classList.remove("dragging"); };
+  box.onkeydown = e => {
+    const by = { ArrowLeft: [-.5, 0], ArrowRight: [.5, 0], ArrowUp: [0, .5], ArrowDown: [0, -.5] }[e.key];
+    if (!by) return;
+    e.preventDefault(); e.stopPropagation();
+    const c = v => Math.max(0, Math.min(10, v));
+    goTo({ b: c(mm.spot.b + by[0]), e: c(mm.spot.e + by[1]) }, true);
+  };
+  tie(px, py);
 
   // the lens: pointing at songs that crowd one spot fans them out in a ring, each with a line back to its own
   // place, so each can be pointed at; it stays open until the pointer leaves the ring
-  const legs = svg("g", { class: "legs" }, box);
-  box.insertBefore(legs, dots);
+  const all = [...where.values()];
   let lens = null;                                  // {x, y, reach, members}
   const glideTo = (w, x, y, r) => {
     const from = [Number(w.dot.getAttribute("cx")), Number(w.dot.getAttribute("cy")), Number(w.dot.getAttribute("r"))];
@@ -135,10 +259,10 @@ function plot() {
     lens = null;
   };
   const openLens = (mx, my) => {
-    const close = where.filter(w => Math.hypot(w.x - mx, w.y - my) < 4);
+    const close = all.filter(w => Math.hypot(w.x - mx, w.y - my) < 4);
     if (close.length < 2) return;
     const cx = close.reduce((a, w) => a + w.x, 0) / close.length, cy = close.reduce((a, w) => a + w.y, 0) / close.length;
-    const members = where.filter(w => Math.hypot(w.x - cx, w.y - cy) < 4.5)
+    const members = all.filter(w => Math.hypot(w.x - cx, w.y - cy) < 4.5)
       .sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
     const ring = Math.max(5, members.length * 1.6);
     lens = { x: cx, y: cy, reach: ring + 4, members };
@@ -161,7 +285,13 @@ function plot() {
   });
   box.addEventListener("pointerdown", closeLens);
   box.addEventListener("pointerleave", () => { closeLens(); $("mm-peek").hidden = true; });
+  mm.lightDot = (k, on) => { const w = where.get(k); if (w) w.dot.classList.toggle("lit", on); };
   return box;
+}
+
+// a song's row and its dot light together, whichever the pointer is over
+function rowLit(k, on) {
+  for (const row of document.querySelectorAll("#mm-near li")) if (row.dataset.key === k) row.classList.toggle("lit", on);
 }
 
 // a song's card beside its dot: cover, name, and how the model heard it
@@ -172,7 +302,7 @@ function peek(s, dot) {
                el("small", "", [s.card.genre, s.card.style, s.card.era, s.card.facts && s.card.facts.bpm ? `${s.card.facts.bpm} BPM` : ""].filter(Boolean).join(" · ")));
   if (s.card.moods && s.card.moods.length) words.append(el("small", "peek-moods", s.card.moods.join(", ")));
   card.replaceChildren(thumb(s, "thumb peek-art"), words);
-  card.style.setProperty("--mood", readable(s.card.colour) || "var(--accent)");
+  card.style.setProperty("--mood", moodOf(s));
   card.hidden = false;
   const x = d.left - area.left + d.width / 2, y = d.top - area.top;
   card.style.left = `${Math.max(0, Math.min(area.width - card.offsetWidth, x - card.offsetWidth / 2))}px`;
@@ -188,6 +318,10 @@ function songRow(s, open) {
   row.append(withThumb(what, s));
   if (!open) markKnown(row, s);
   if (open) {
+    row.dataset.key = key(s);
+    row.style.setProperty("--mood", moodOf(s));
+    row.onpointerenter = () => mm.lightDot && mm.lightDot(key(s), true);
+    row.onpointerleave = () => mm.lightDot && mm.lightDot(key(s), false);
     const b = el("button", "act", "Notes");
     b.onclick = () => openNotes(asTrack(s), false);
     row.append(b);
@@ -198,11 +332,23 @@ function songRow(s, open) {
 }
 
 function renderSpot() {
-  $("mm-words").textContent = spotWords(mm.spot);
+  const words = spotWords(mm.spot);
+  if ($("mm-words").textContent !== words) {
+    $("mm-words").textContent = words;
+    $("mm-words").classList.remove("swap"); void $("mm-words").offsetWidth; $("mm-words").classList.add("swap");
+  }
   $("mm-scores").textContent = `Energy ${mm.spot.e.toFixed(1)} · Brightness ${mm.spot.b.toFixed(1)}`;
-  const near = nearest();
-  $("mm-near").replaceChildren(...(near.length ? near.map(s => songRow(s, true))
-    : [el("li", "empty", "Your songs show here once they are on the map.")]));
+  const near = nearest(), keys = near.map(key);
+  if (keys.join("\n\n") !== mm.shown.join("\n\n")) {
+    const before = new Set(mm.shown);
+    $("mm-near").replaceChildren(...(near.length ? near.map((s, i) => {
+      const row = songRow(s, true);
+      if (!before.has(key(s))) { row.classList.add("enter"); row.style.animationDelay = `${i * 35}ms`; }
+      return row;
+    }) : [el("li", "empty", "Your songs show here once they are on the map.")]));
+    mm.shown = keys;
+  }
+  $("mm-play-mine").hidden = near.length < 2;
   $("mm-find").disabled = Boolean(mm.stream);
   $("mm-find").textContent = mm.stream ? "Finding…" : mm.picks.length ? "Find again here" : "Find new songs here";
   $("mm-by").hidden = !mm.by;
@@ -232,6 +378,7 @@ function renderMoodMap() {
     area.replaceChildren(plot(), card);
     if (!on && !mm.mapping) area.append(el("p", "mm-hint", `The model sizes up each song to place it. Choose “Place ${left} more” to start.`));
   }
+  mm.shown = mm.intro ? [] : mm.shown;
   renderSpot();
 }
 
@@ -297,6 +444,7 @@ $("moodmap-open").onclick = openMoodMap;
 $("moodmap-close").onclick = closeMoodMap;
 $("mm-more").onclick = placeMore;
 $("mm-find").onclick = findMoodPicks;
+$("mm-play-mine").onclick = () => playSongs($("mm-play-mine"), nearest());
 
 // ---------- placing songs in the background (Settings turns it on) ----------
 

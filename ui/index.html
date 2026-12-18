@@ -226,6 +226,7 @@
       <p class="mm-scores" id="mm-scores"></p>
       <h4>Yours near here</h4>
       <ol class="tracks" id="mm-near"></ol>
+      <button class="pill" id="mm-play-mine" hidden>Play these</button>
       <button class="pill" id="mm-find">Find new songs here</button>
       <p class="writer" id="mm-by" hidden></p>
       <ol class="tracks" id="mm-picks"></ol>
@@ -330,6 +331,14 @@
     <div class="seg" id="keep-even" role="radiogroup" data-vow-nodrag>
       <button data-on="1" role="radio">Keep them even</button>
       <button data-on="0" role="radio">Let them differ</button>
+    </div>
+  </section>
+  <section class="group-set">
+    <h3>Songs you turned down</h3>
+    <p class="say">When a song you marked with the minus comes on, any room playing it drops to 5, then goes back to where it was for the next song. Works while Noson is open.</p>
+    <div class="seg" id="turn-down" role="radiogroup" data-vow-nodrag>
+      <button data-on="1" role="radio">Play them quietly</button>
+      <button data-on="0" role="radio">Leave them be</button>
     </div>
   </section>
   <section class="group-set">

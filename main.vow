@@ -769,6 +769,7 @@ fn aura_file() -> str uses Env, Alloc { return f"{config_dir()}/aura.txt"; }
 fn service_file() -> str uses Env, Alloc { return f"{config_dir()}/service.txt"; }
 fn map_bg_file() -> str uses Env, Alloc { return f"{config_dir()}/map-background.txt"; }
 fn keep_even_file() -> str uses Env, Alloc { return f"{config_dir()}/keep-even.txt"; }
+fn turn_down_file() -> str uses Env, Alloc { return f"{config_dir()}/turn-down.txt"; }
 fn speaker_file() -> str uses Env, Alloc { return f"{config_dir()}/speaker.txt"; }
 fn notes_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/notes/{key}.md"; }
 fn pictures_file(key: str) -> str uses Env, Alloc { return f"{cache_dir()}/pictures/{key}.json"; }
@@ -1619,6 +1620,10 @@ pub fn set_map_in_background(on: bool) -> bool uses Env, Fs { return set_switch(
 // Whether grouped speakers are kept at one volume: changing one, or the group, sets them all alike.
 pub fn keep_even() -> bool uses Env, Fs(read) { return switch_on(keep_even_file()); }
 pub fn set_keep_even(on: bool) -> bool uses Env, Fs { return set_switch(keep_even_file(), on); }
+
+// Whether a song turned down with the minus plays quietly when it comes on, until the next song.
+pub fn turn_down() -> bool uses Env, Fs(read) { return switch_on(turn_down_file()); }
+pub fn set_turn_down(on: bool) -> bool uses Env, Fs { return set_switch(turn_down_file(), on); }
 
 pub fn open_link(url: str) -> bool uses Env, Proc
   requires starts_with(url, "https://") and not url.contains("\"")

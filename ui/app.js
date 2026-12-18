@@ -138,6 +138,7 @@ function render() {
   syncMutes();
   if (!$("library").hidden) renderLibrary();
   if (!$("saved").hidden) renderSaved();
+  if (!$("moodmap").hidden) moodMapFollows();
   if (typeof mediaSync === "function") mediaSync();   // mediakeys.js
   if (typeof habitSync === "function") habitSync();   // habits.js
   if (typeof djSync === "function") djSync();         // dj.js
@@ -992,6 +993,7 @@ function take(h) {
   }
   home = h;
   keepGroupsEven(h);
+  quietDown(h);
   if (!current() && shown.length) focus = (groupOf(shown[0]) || { id: focus }).id;
   const g = current();
   if (g) clock = { at: Date.now(), pos: g.track.position };
@@ -1108,6 +1110,43 @@ for (const b of document.querySelectorAll("#keep-even button")) {
     keepEven = await vow.set_keep_even(b.dataset.on === "1").catch(() => keepEven);
     showKeepEven();
     if (home) { keepGroupsEven(home); render(); }
+  };
+}
+
+// Play them quietly (a setting): a song turned down with the minus drops every room playing it to QUIET, and the
+// next song brings each room back to where it was, unless the person moved it in the meantime.
+const QUIET = 5;
+let turnDown = false;
+const quieted = new Map();   // group id -> { song, levels: room id -> volume before }
+const songOf = t => `${t.title}\n${t.artist}`;
+function quietDown(h) {
+  const rooms = new Map(h.groups.flatMap(g => g.rooms.map(r => [r.id, r])));
+  for (const [id, q] of quieted) {
+    const g = h.groups.find(x => x.id === id);
+    if (turnDown && g && songOf(g.track) === q.song && isDisliked(g.track)) continue;
+    quieted.delete(id);
+    for (const [roomId, before] of q.levels) {
+      const r = rooms.get(roomId);
+      if (r && r.volume === Math.min(before, QUIET) && before !== r.volume) setRoom(r, before);
+    }
+  }
+  if (!turnDown) return;
+  for (const g of h.groups) {
+    if (quieted.has(g.id) || !playing(g) || !isDisliked(g.track)) continue;
+    quieted.set(g.id, { song: songOf(g.track), levels: new Map(g.rooms.map(r => [r.id, r.volume])) });
+    for (const r of g.rooms) if (r.volume > QUIET) setRoom(r, QUIET);
+  }
+}
+function setRoom(r, v) { r.volume = v; hold(`room:${r.id}`); act(vow.set_volume(r.host, v)); }
+function showTurnDown() {
+  for (const b of document.querySelectorAll("#turn-down button")) b.setAttribute("aria-checked", String((b.dataset.on === "1") === turnDown));
+}
+vow.turn_down().then(on => { turnDown = on; showTurnDown(); if (home) quietDown(home); }).catch(() => {});
+for (const b of document.querySelectorAll("#turn-down button")) {
+  b.onclick = async () => {
+    turnDown = await vow.set_turn_down(b.dataset.on === "1").catch(() => turnDown);
+    showTurnDown();
+    if (home) { quietDown(home); render(); }
   };
 }
 
