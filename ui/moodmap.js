@@ -356,7 +356,7 @@ function songRow(s, open) {
     row.style.setProperty("--mood", moodOf(s));
     row.onpointerenter = () => mm.lightDot && mm.lightDot(key(s), true);
     row.onpointerleave = () => mm.lightDot && mm.lightDot(key(s), false);
-    const b = el("button", "act", "Notes");
+    const b = el("button", "act", "Story");
     b.onclick = () => openNotes(asTrack(s), false);
     row.append(b);
   } else {

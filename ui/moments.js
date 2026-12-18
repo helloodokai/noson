@@ -72,8 +72,9 @@ async function saveJot() {
 
 function forget(m) {
   moments = moments.filter(x => x.id !== m.id);
-  render(); renderJotList(); renderMoments();
-  vow.forget_moment(m.id).then(l => { moments = l; render(); renderJotList(); renderMoments(); }).catch(() => {});
+  const shown = () => { render(); renderJotList(); renderMoments(); if (!$("notes").hidden) showYours(notes.track); };
+  shown();
+  vow.forget_moment(m.id).then(l => { moments = l; shown(); }).catch(() => {});
 }
 
 // a note's time in the song takes you there, when it is this song and not the radio
@@ -139,6 +140,29 @@ function momentTick(g, pos) {
   if (live(g) || pos < was.pos || pos - was.pos > 3) return;   // a seek, not listening through
   const m = notesOn(t).find(x => x.pos >= 0 && was.pos < x.pos && x.pos <= pos && fresh(x));
   if (m) sayMoment(m);
+}
+
+// ---------- your notes inside The story ----------
+
+// The story of a song shows what you wrote about it too, newest first, as if pencilled in its margin
+function showYours(t) {
+  const box = $("notes-yours"), mine = t ? notesOn(t).slice().reverse() : [];
+  const drawn = mine.map(m => m.id).join(",");
+  box.hidden = !mine.length;
+  if (box.dataset.drawn === drawn) return;           // the story re-renders as it is written; leave the notes still
+  box.dataset.drawn = drawn;
+  const head = el("div", "yours-head");
+  head.append(el("span", "", mine.length === 1 ? "Your note" : `Your notes · ${mine.length}`));
+  const all = el("button", "yours-all", "All notes");
+  all.onclick = openMoments;
+  head.append(all);
+  const list = el("ul", "yours-list");
+  mine.forEach((m, i) => {
+    const row = noteRow(m, false);
+    row.style.setProperty("--i", i);
+    list.append(row);
+  });
+  box.replaceChildren(head, list);
 }
 
 // ---------- every note ----------

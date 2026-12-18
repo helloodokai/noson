@@ -965,3 +965,15 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
 .moment-one { list-style: none; margin: 0; padding: 0; }
 .moment-one .moment { padding: 0; }
 @media (prefers-reduced-motion: reduce) { .jot-box, .moment-say, .marks b { animation: none; } }
+
+/* your notes, pencilled into the margin of The story */
+.yours { margin-top: 16px; max-width: 60ch; padding: 10px 14px 4px; border-radius: 10px; background: rgba(var(--on), .045);
+  box-shadow: inset 2px 0 0 var(--accent); animation: rise .5s var(--ease) both; }
+.yours-head { display: flex; align-items: baseline; gap: 10px; font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.yours-head span { flex: 1; }
+.yours-all { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: rgb(var(--on)); opacity: .5; }
+.yours-all:hover { opacity: 1; color: var(--accent); }
+.yours-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 168px; overflow-y: auto; }
+.yours .moment { animation: rise .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms + 150ms); }
+.yours .moment-text { font: italic 14.5px/1.5 ui-serif, "New York", "Iowan Old Style", Georgia, serif; opacity: .9; }
+@media (prefers-reduced-motion: reduce) { .yours, .yours .moment { animation: none; } }

@@ -92,7 +92,7 @@ function heardRow(x) {
   what.append(el("b", "", x.title), el("span", "", [x.artist, x.album].filter(Boolean).join(" · ")));
   withThumb(what, x);
   const from = el("span", "from", [x.rooms, x.source].filter(Boolean).join(" · "));
-  const read = el("button", "act", "Notes");
+  const read = el("button", "act", "Story");
   read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
   const keep = el("button", "act", "Save");
   keep.onclick = () => act(vow.save_song(stamp(), x.title, x.artist, x.album, x.source, "").then(l => { savedSongs = l; keep.textContent = "Saved"; }));
@@ -349,6 +349,7 @@ function renderNotes() {
   $("notes-by").textContent = [t.artist, t.album].filter(Boolean).join(" · ");
   $("notes-writer").hidden = !notes.by;
   $("notes-writer").textContent = notes.by ? `Written by ${notes.by}` : "";
+  showYours(t);
   const prose = $("prose");
   const writing = Boolean(notes.stream) && !notes.paused;
   prose.replaceChildren(prose_(notes.text, writing));

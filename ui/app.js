@@ -681,7 +681,7 @@ function renderSaved() {
     const what = el("div", "what");
     what.append(el("b", "", x.title), el("span", "", [x.artist, x.album].filter(Boolean).join(" · ")));
     const where = el("span", "from", x.source);
-    const read = el("button", "act", "Notes");
+    const read = el("button", "act", "Story");
     read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
     const drop = el("button", "drop", "Remove");
     drop.onclick = () => act(vow.remove_song(i).then(l => { savedSongs = l; render(); }));
