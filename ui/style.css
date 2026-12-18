@@ -209,7 +209,8 @@ input[type=range]::-webkit-slider-thumb {
 
 .hint { font-size: 11px; opacity: .3; margin-top: 12px; text-align: center; }
 
-.top { position: absolute; top: 12px; right: 18px; display: flex; gap: 6px; }
+.top { position: fixed; z-index: 31; top: 12px; right: 18px; display: flex; gap: 6px; }   /* above every screen */
+.stage[hidden] + .top { display: none; }
 .top button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px;
               font-size: 17px; opacity: .6; transition: opacity .2s, background .2s, transform .15s var(--ease); }
 .top button:active, .close:active, .pill:active, .even:active, .ghead:active, .library-head button:active { transform: scale(.93); }
@@ -996,3 +997,5 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
 .yours .moment { animation: rise .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms + 150ms); }
 .yours .moment-text { font: italic 14.5px/1.5 ui-serif, "New York", "Iowan Old Style", Georgia, serif; opacity: .9; }
 @media (prefers-reduced-motion: reduce) { .yours, .yours .moment { animation: none; } }
+/* too narrow for the bar and "Now playing" side by side: the way back keeps just its arrow */
+@media (max-width: 440px) { .close { font-size: 0; padding-right: 4px; } .close svg.icon { width: 20px; height: 20px; } }

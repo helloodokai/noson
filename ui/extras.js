@@ -2,6 +2,32 @@
 
 function openOverlay(id) { for (const o of overlays) $(o).hidden = o !== id; }
 
+// Leaving a screen, by the bar or Esc, does just what its own "Now playing" button does: a story, playlist or
+// mood pick still being written stops with it, and anything finished is kept for next time.
+function leaveScreens(except) {
+  for (const id of overlays) if (id !== except && !$(id).hidden) $(`${id}-close`).click();
+}
+
+// The bar stays on every screen. The open screen's icon is lit; pressing it again goes back to Now playing,
+// pressing another goes straight there. Screens opened from inside another (a song's story, its playlist,
+// the queue, all notes) light nothing, and the bar still takes you anywhere from them.
+const screenButtons = ["heard", "saved", "moodmap", "stats", "library", "settings"];
+function lightBar() {
+  for (const id of screenButtons) {
+    const on = !$(id).hidden;
+    $(`${id}-open`).classList.toggle("on", on);
+    if (on) $(`${id}-open`).setAttribute("aria-current", "page"); else $(`${id}-open`).removeAttribute("aria-current");
+  }
+}
+new MutationObserver(lightBar).observe(document.body, { subtree: true, attributeFilter: ["hidden"] });
+document.querySelector(".top").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  const id = b && screenButtons.find(s => b.id === `${s}-open`);
+  if (!id) return;                                    // mute and ask work over any screen, as they are
+  if (!$(id).hidden) { e.stopImmediatePropagation(); leaveScreens(); return; }
+  leaveScreens(id);
+}, true);
+
 // ---------- your listening ----------
 
 function bars(values, labels, title) {

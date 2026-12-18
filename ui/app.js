@@ -1190,7 +1190,7 @@ vow.songs().then(l => { savedSongs = l; render(); }).catch(() => {});
 
 document.addEventListener("keydown", e => {
   if (!home || e.metaKey || e.ctrlKey) return;
-  if (e.key === "Escape") { if (!$("notes").hidden) closeNotes(); for (const id of overlays) $(id).hidden = true; closeAsk(); }
+  if (e.key === "Escape") { leaveScreens(); closeAsk(); }
   const a = document.activeElement;
   if (a && (a.type === "range" || ["INPUT", "SELECT", "TEXTAREA"].includes(a.tagName))) return;
   if (e.key === " ") { e.preventDefault(); toggle(); }

@@ -47,17 +47,6 @@
 </svg>
 
 <div class="stage" id="stage" data-vow-drag hidden>
-  <nav class="top">
-    <button id="mute-all" class="mute-all" aria-label="Mute every room" data-tip="Mute every room  M"></button>
-    <button id="ask-open" aria-label="Ask your house" data-tip="Ask your house  A"><svg class="icon"><use href="#i-ask"/></svg></button>
-    <button id="heard-open" aria-label="Heard" data-tip="Everything heard"><svg class="icon"><use href="#i-history"/></svg></button>
-    <button id="saved-open" aria-label="Saved songs" data-tip="Saved songs"><svg class="icon"><use href="#i-bookmark"/></svg></button>
-    <button id="moodmap-open" aria-label="Mood map" data-tip="Mood map"><svg class="icon"><use href="#i-map"/></svg></button>
-    <button id="stats-open" aria-label="Listening" data-tip="Your listening"><svg class="icon"><use href="#i-stats"/></svg></button>
-    <button id="library-open" aria-label="Favourites" data-tip="Sonos favourites"><svg class="icon"><use href="#i-star"/></svg></button>
-    <button id="settings-open" aria-label="Settings" data-tip="Settings"><svg class="icon"><use href="#i-settings"/></svg></button>
-  </nav>
-
   <div class="news" id="news" role="status" hidden>
     <span class="news-dot"></span><span id="news-text"></span>
     <button class="pill" id="news-update">Update</button>
@@ -133,6 +122,17 @@
   <p class="hint">Drag a room up or down to set its volume, or onto another room to play together.</p>
   <button class="rooms-open" id="rooms-open"><span id="rooms-count">Rooms</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
 </div>
+<!-- the way round: stays on every screen; the open screen's icon is lit -->
+<nav class="top" aria-label="Screens" data-vow-drag>
+  <button id="mute-all" class="mute-all" aria-label="Mute every room" data-tip="Mute every room  M"></button>
+  <button id="ask-open" aria-label="Ask your house" data-tip="Ask your house  A"><svg class="icon"><use href="#i-ask"/></svg></button>
+  <button id="heard-open" aria-label="Heard" data-tip="Everything heard"><svg class="icon"><use href="#i-history"/></svg></button>
+  <button id="saved-open" aria-label="Saved songs" data-tip="Saved songs"><svg class="icon"><use href="#i-bookmark"/></svg></button>
+  <button id="moodmap-open" aria-label="Mood map" data-tip="Mood map"><svg class="icon"><use href="#i-map"/></svg></button>
+  <button id="stats-open" aria-label="Listening" data-tip="Your listening"><svg class="icon"><use href="#i-stats"/></svg></button>
+  <button id="library-open" aria-label="Favourites" data-tip="Sonos favourites"><svg class="icon"><use href="#i-star"/></svg></button>
+  <button id="settings-open" aria-label="Settings" data-tip="Settings"><svg class="icon"><use href="#i-settings"/></svg></button>
+</nav>
 
 <div class="library rooms" id="rooms" hidden>
   <div class="library-head">
