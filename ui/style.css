@@ -968,7 +968,7 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
 .marks { grid-column: 1 / -1; grid-row: 1; position: relative; height: 3px; pointer-events: none; }
 .marks b { position: absolute; top: -3px; width: 3px; height: 9px; transform: translateX(-50%); border-radius: 2px;
   background: rgb(var(--on)); pointer-events: auto; cursor: pointer; animation: field-in .5s ease both; }
-.art { position: relative; }
+#art { position: relative; }
 .moment-say { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 10px 14px; border-radius: 9px; text-align: left; color: #fff;
   background: color-mix(in srgb, var(--deep) 70%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   box-shadow: inset 2px 0 0 var(--accent), 0 10px 30px rgba(0, 0, 0, .35);

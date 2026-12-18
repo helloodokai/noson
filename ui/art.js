@@ -16,8 +16,11 @@ async function decodes(d) {
   if (typeof d !== "string" || !d.startsWith("data:image/")) return "";
   try {
     const img = new Image();
-    img.src = d;
-    await img.decode();
+    // load, not decode(): WebKit's decode() can stay pending for good, which left the cover empty
+    await new Promise((ok, no) => {
+      img.onload = ok; img.onerror = no; setTimeout(no, 8000);
+      img.src = d;
+    });
     return img.naturalWidth > 1 && !flat(img) ? d : "";
   } catch (_) { return ""; }
 }
