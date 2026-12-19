@@ -1734,8 +1734,8 @@ pub struct UpdateNews { latest: str, tell: bool, }
 
 // Asks GitHub at most once an hour by itself (versions can come out several times a day); otherwise answers from
 // what it heard last. tell is true when there is a newer version you have not skipped. The first time it hears of
-// a version it also says so to the system's notifications (Mac and Linux), once.
-pub fn update_news() -> UpdateNews uses Env, Fs, Proc, Clock, Net("api.github.com") timeout 10 {
+// a version it also says so to the system's notifications, once, as Noson with its own icon.
+pub fn update_news() -> UpdateNews uses Env, Fs, Clock, Notify, Net("api.github.com") timeout 10 {
     var m = update_memory(try_read_file(update_file(), ""));
     let now = now_utc();
     var today = now;
@@ -1746,12 +1746,11 @@ pub fn update_news() -> UpdateNews uses Env, Fs, Proc, Clock, Net("api.github.co
         m.day = today;
     }
     let tell = worth_telling(version(), m.latest, m.skipped);
-    if tell and m.told != m.latest {
-        m.told = m.latest;
-        notify("Noson", f"Version {m.latest} is out. Open Noson to update.");
-    }
+    let new_to_us = tell and m.told != m.latest;
+    if new_to_us { m.told = m.latest; }
     make_dir(config_dir());
-    write_file(update_file(), update_memory_text(m));
+    write_file(update_file(), update_memory_text(m));      // remembered first: the first notice waits while macOS asks
+    if new_to_us { notify("Noson", f"Version {m.latest} is out. Open Noson to update."); }
     return UpdateNews { latest: m.latest, tell: tell, };
 }
 
@@ -1762,13 +1761,6 @@ pub fn skip_update(tag: str) -> bool uses Env, Fs {
     make_dir(config_dir());
     write_file(update_file(), update_memory_text(m));
     return true;
-}
-
-// A system notification, where there is a plain way to send one: osascript on a Mac, notify-send on Linux.
-fn notify(title: str, text: str) uses Env, Proc {
-    if env("OS", "") == "Windows_NT" { return; }
-    let script = f"display notification {json_quote(text)} with title {json_quote(title)}";
-    run(f"(command -v osascript >/dev/null && osascript -e {shell_quote(script)}) || (command -v notify-send >/dev/null && notify-send {shell_quote(title)} {shell_quote(text)}) || true");
 }
 
 // Runs the install line in the background, as its own process: it fetches the latest release and puts it in

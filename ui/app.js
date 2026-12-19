@@ -340,7 +340,7 @@ function roomTile(r, g) {
   tile.dataset.room = r.id;
   tile.style.setProperty("--vol", `${r.volume}%`);
   const name = el("div", "name");
-  name.append(kindIcon(r), el("span", "", r.name));
+  name.append(kindIcon(r), el("span", "fits", r.name));
   tile.append(name);
   const row = el("div", "row");
   row.append(el("span", "vol", String(r.volume)));
@@ -527,7 +527,29 @@ function renderHouse() {
     return box;
   }));
   if (was.size && !matchMedia("(prefers-reduced-motion: reduce)").matches) glide(was);
+  tickers($("groups"));
 }
+
+// A room's name too long for its tile drifts across to show the rest, rests, and drifts back, like a ticker.
+// The tiles are drawn afresh every few seconds, so the drift keeps time with the clock, not with the drawing.
+function tickers(root) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const box of root.querySelectorAll(".fits")) {
+    const text = box.firstChild.nodeType === 1 ? box.firstChild : null;
+    if (text) box.replaceChildren(text.textContent);                       // measure the name alone
+    box.classList.remove("ticker");
+    const over = box.scrollWidth - box.clientWidth;
+    if (over < 2 || !box.clientWidth) continue;
+    const seconds = 5 + over / 12;                                          // slow enough to read
+    const run = el("span", "", box.textContent);
+    box.replaceChildren(run);
+    box.classList.add("ticker");
+    box.style.setProperty("--over", `-${over + 12}px`);
+    box.style.setProperty("--for", `${seconds}s`);
+    box.style.setProperty("--at", `-${(Date.now() / 1000) % seconds}s`);
+  }
+}
+addEventListener("resize", () => { tickers($("groups")); tickers($("room-list")); });
 
 // ---------- the rooms on a phone: their own view, one slim row per room, as many rooms as a house has ----------
 
@@ -538,7 +560,7 @@ function roomRow(r, g) {
   const row = el("div", "rrow" + (r.muted ? " muted" : ""));
   row.dataset.room = r.id;
   const name = el("span", "rname");
-  name.append(kindIcon(r), el("span", "", r.name));
+  name.append(kindIcon(r), el("span", "fits", r.name));
   row.append(name);
   const vol = el("input");
   vol.type = "range"; vol.min = 0; vol.max = 100; vol.value = r.volume;
@@ -597,6 +619,7 @@ function renderRooms() {
     box.append(head, ...(tools.children.length ? [tools] : []), ...g.rooms.map(r => roomRow(r, g)));
     return box;
   }));
+  tickers($("room-list"));
 }
 
 // Moves each group and room from where it was drawn last time to where it is now. The room just regrouped

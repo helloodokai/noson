@@ -1005,3 +1005,8 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
 @media (prefers-reduced-motion: reduce) { .yours, .yours .moment { animation: none; } }
 /* too narrow for the bar and "Now playing" side by side: the way back keeps just its arrow */
 @media (max-width: 440px) { .close { font-size: 0; padding-right: 4px; } .close svg.icon { width: 20px; height: 20px; } }
+
+/* a room name too long for its tile drifts across and back (tickers() in app.js) */
+.fits.ticker { text-overflow: clip; mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent); }
+.fits.ticker > span { display: inline-block; animation: ticker var(--for) ease-in-out var(--at) infinite; }
+@keyframes ticker { 0%, 22% { transform: none; } 50%, 72% { transform: translateX(var(--over)); } 100% { transform: none; } }
