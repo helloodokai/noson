@@ -26,6 +26,7 @@ import "moodmap";
 import "musicbrainz";
 import "pictures";
 import "playlist";
+import "radio";
 import "update";
 import "house";
 import "lookup";
@@ -394,12 +395,15 @@ fn spotify_token() -> str uses Secret, Net("accounts.spotify.com") timeout 8 {
 // --- your Spotify playlists: sign in once, then play any of them on Sonos ---
 
 // "nokey" (no developer key yet), "needid" (a key saved before Noson kept the Client ID; save it again),
-// "out" (key ready, not signed in), "again" (signed in before Noson could use Liked Songs; sign in again) or "in".
+// "out" (key ready, not signed in), "again" (signed in before Noson could use Liked Songs; sign in again), "more"
+// (signed in, but before the radio could read your top tracks; sign in again for them) or "in".
 pub fn spotify_account() -> str uses Env, Fs(read), Secret {
     if not spotify_connected() { return "nokey"; }
     if try_read_file(spotify_id_file(), "").trim().len == 0 { return "needid"; }
     if not has_secret("SPOTIFY_REFRESH") { return "out"; }
-    if not has_scope(try_read_file(spotify_scope_file(), ""), "user-library-modify") { return "again"; }
+    let scope = try_read_file(spotify_scope_file(), "");
+    if not has_scope(scope, "user-library-modify") { return "again"; }
+    if not has_scope(scope, "user-top-read") { return "more"; }
     return "in";
 }
 
@@ -589,6 +593,19 @@ pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
   requires private_ip(host) and starts_with(coordinator, "RINCON_")
   uses Secret, Net timeout 20
 {
+    return to_queue(host, coordinator, songs, 0, true);
+}
+
+// Adds songs to the end of the group's queue, as play_songs finds them, without stopping what plays. With keep
+// at 0 or more, everything after the first keep tracks goes first (the radio, changing what comes next).
+pub fn queue_songs(host: str, coordinator: str, songs: str, keep: i64) -> Played
+  requires private_ip(host) and starts_with(coordinator, "RINCON_")
+  uses Secret, Net timeout 20
+{
+    return to_queue(host, coordinator, songs, keep, false);
+}
+
+fn to_queue(host: str, coordinator: str, songs: str, keep: i64, start: bool) -> Played uses Secret, Net timeout 20 {
     let token = spotify_token();
     if token.len == 0 { return Played { queued: 0, missing: 0, error: "Add your Spotify key in Settings first", }; }
     let n = json_len(songs, "");
@@ -602,7 +619,14 @@ pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
     var sn = spotify_sn(browse(host, "FV:2"));
     if sn.len == 0 { sn = spotify_sn(browse(host, "Q:0")); }
     if sn.len == 0 { sn = "1"; }
-    send(host, Service.Transport, "RemoveAllTracksFromQueue", zero());
+    if start {
+        send(host, Service.Transport, "RemoveAllTracksFromQueue", zero());
+    } else if keep >= 0 {
+        let total = int_tag(browse_one(host, "Q:0"), "TotalMatches");
+        if total > keep {
+            send(host, Service.Transport, "RemoveTrackRangeFromQueue", f"{zero()}<UpdateID>0</UpdateID><StartingIndex>{keep + 1}</StartingIndex><NumberOfTracks>{total - keep}</NumberOfTracks>");
+        }
+    }
     var queued = 0;
     var missing = 0;
     for i in 0..n {
@@ -616,7 +640,7 @@ pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
             if send(host, Service.Transport, "AddURIToQueue", add) {
                 queued += 1;
                 // the music starts with the first song found; the rest join the queue while it plays
-                if queued == 1 {
+                if start and queued == 1 {
                     send(host, Service.Transport, "SetAVTransportURI", f"{zero()}{arg("CurrentURI", f"x-rincon-queue:{coordinator}#0")}<CurrentURIMetaData></CurrentURIMetaData>");
                     send(host, Service.Transport, "Seek", f"{zero()}<Unit>TRACK_NR</Unit><Target>1</Target>");
                     send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
@@ -628,6 +652,14 @@ pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
     }
     if queued == 0 { return Played { queued: 0, missing: missing, error: "None of these are on Spotify, or Sonos has no Spotify account", }; }
     return Played { queued: queued, missing: missing, error: "", };
+}
+
+// Just the count of what is in a container (TotalMatches), for one item's worth of answer.
+fn browse_one(host: str, id: str) -> str uses Net timeout 3 {
+    let q = soap_request(host, Service.Content, "Browse", f"<ObjectID>{id}</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>dc:title</Filter><StartingIndex>0</StartingIndex><RequestedCount>1</RequestedCount><SortCriteria></SortCriteria>");
+    let r = http_request(q.method, q.url, q.headers, q.body);
+    if not r.ok { return ""; }
+    return r.body;
 }
 
 fn browse(host: str, id: str) -> str uses Net timeout 3 {
@@ -1449,6 +1481,39 @@ pub fn playlist_songs(title: str, artist: str, answer: str) -> List[PlaylistSong
         if out.len == 0 or not_disliked(list_of([p]), bad).len == 1 { out.push(p); }   // the one playing stays first
     }
     return out;
+}
+
+// --- radio: a station that keeps going (radio.vow) ---
+
+// Starts the model on the station's next songs (read it with stream_poll, then radio_songs). station is the JSON
+// radio.vow describes; error is "connect" or "model" if Settings has no model yet.
+pub fn radio_start(station: str) -> NotesStart uses Env, Fs(read), Secret, Model {
+    let s = ai_settings();
+    if not s.connected { return NotesStart { stream: 0, cached: "", error: "connect", by: "", }; }
+    if s.model.len == 0 { return NotesStart { stream: 0, cached: "", error: "model", by: "", }; }
+    let chat = chat_think(chat_model(chat_new(radio_system()), model_spec(s)), s.think);
+    return NotesStart { stream: chat_stream(chat_add(chat, "user", with_taste(radio_prompt(station, RADIO_BATCH), taste()))), cached: "",
+                        error: "", by: written_by(s, false), };
+}
+
+// The songs in the model's answer that are new to the station and not ones you turned down.
+pub fn radio_songs(answer: str, station: str) -> List[PlaylistSong] uses Env, Fs(read) {
+    var bad = list(PlaylistSong);
+    for x in disliked() { bad.push(PlaylistSong { title: x.title, artist: x.artist, }); }
+    return radio_picks(answer, station, bad, RADIO_BATCH);
+}
+
+pub struct TopTracks { songs: List[PlaylistSong], error: str, }
+
+// Your most played tracks on Spotify over the last few months (up to 30); error "signin" or "again" when Noson
+// cannot read them (not signed in, or signed in before it asked to).
+pub fn spotify_top_tracks() -> TopTracks uses Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10 {
+    let me = spotify_user();
+    if me.token.len == 0 { return TopTracks { songs: list(PlaylistSong), error: "signin", }; }
+    if not has_scope(me.scope, "user-top-read") { return TopTracks { songs: list(PlaylistSong), error: "again", }; }
+    let r = http_request("GET", "https://api.spotify.com/v1/me/top/tracks?limit=30&time_range=medium_term", list_of([f"Authorization: Bearer {me.token}"]), "");
+    if not r.ok { return TopTracks { songs: list(PlaylistSong), error: f"spotify {r.status}", }; }
+    return TopTracks { songs: spotify_top(r.body), error: "", };
 }
 
 // Writes the playlist to Downloads as "Playlist from TITLE 2026-12-15.csv" (or .txt) and gives its path.

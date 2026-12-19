@@ -71,6 +71,11 @@ async function doStep(s) {
       if (!f) return `No favourite called ${s.name}`;
       return vow.play_favorite(g.host, g.id, f.index);
     }
+    case "radio": {
+      if (!radioReady()) return "Add your Spotify key in Settings first";
+      const r = await radioStart(g, s.seed);
+      return r === true ? true : r;
+    }
     case "songs": {
       const p = await vow.play_songs(g.host, g.id, JSON.stringify(s.songs));
       return p.error ? p.error : p.missing ? `${p.queued} playing, ${p.missing} not found` : true;
@@ -84,7 +89,7 @@ function stepWords(s) {
   return {
     volume: `${s.room} to ${s.level}`, mute: `Mute ${s.room}`, unmute: `Unmute ${s.room}`, play: `Play in ${s.room}`, pause: `Pause ${s.room}`,
     next: `Next in ${s.room}`, previous: `Back in ${s.room}`, group: `Play ${s.rooms.join(", ")} together`, ungroup: `${s.room} on its own`,
-    favourite: `${s.name} in ${s.room}`, songs: `In ${s.room}: ${songs}`,
+    favourite: `${s.name} in ${s.room}`, songs: `In ${s.room}: ${songs}`, radio: `Radio in ${s.room}: ${s.seed}`,
   }[s.act] || s.act;
 }
 

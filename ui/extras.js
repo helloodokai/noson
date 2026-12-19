@@ -210,15 +210,16 @@ $("stats-close").onclick = () => { $("stats").hidden = true; };
 let signIn = null;
 async function showSpotifyKey() {
   const a = spotifyAccount = await vow.spotify_account().catch(() => "nokey");
-  const signed = a === "in" || a === "again";
+  const signed = a === "in" || a === "again" || a === "more";
   const keyed = a === "out" || signed;
   $("spotify-key-row").hidden = keyed; $("spotify-keyed").hidden = !keyed; $("spotify-account").hidden = !keyed;
   $("spotify-again").hidden = a !== "needid";
   $("spotify-redirect").hidden = a !== "out";
-  $("spotify-sign-in").hidden = a !== "out" && a !== "again";
-  $("spotify-sign-in").textContent = signIn ? "Stop waiting" : a === "again" ? "Sign in again" : "Sign in to Spotify";
+  $("spotify-sign-in").hidden = a !== "out" && a !== "again" && a !== "more";
+  $("spotify-sign-in").textContent = signIn ? "Stop waiting" : a === "again" || a === "more" ? "Sign in again" : "Sign in to Spotify";
   $("spotify-sign-out").hidden = !signed;
   if (a === "again" && !signIn) $("spotify-said").textContent = "Sign in again so Noson can use your Liked Songs.";
+  else if (a === "more" && !signIn) $("spotify-said").textContent = "Sign in again so the radio can start from your most played songs.";
   else if (a === "in") $("spotify-said").textContent = "Your playlists are under Favourites, and the heart beside a song adds it to Liked Songs.";
   else if (signIn) $("spotify-said").textContent = "Waiting for Spotify in your browser…";
   spotifyLikes.clear();
@@ -273,7 +274,7 @@ vow.spotify_account().then(a => { spotifyAccount = a; render(); }).catch(() => {
 let spotifyLists = null;           // null until asked for, then {lists, error}
 async function openSpotifyLists() {
   await showSpotifyKey();
-  const signed = spotifyAccount === "in" || spotifyAccount === "again";
+  const signed = ["in", "again", "more"].includes(spotifyAccount);
   $("lib-spotify").hidden = !signed;
   if (!signed) return;
   if (!spotifyLists) {

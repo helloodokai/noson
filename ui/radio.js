@@ -1,0 +1,188 @@
+/* Radio: a station that keeps going, from the song playing, a saved song, or words said to Ask. The model names
+   the songs (radio.vow), Spotify finds them, and they join the room's Sonos queue ten at a time; when three are
+   left, ten more come. Each ask says what the station has had, what you skipped soon after it started, what you
+   saved or liked and what you turned down while it played, so it steers as you listen. Shown only once Spotify
+   is set up, since that is how the songs are found. The station is kept between runs; it ends when you stop it
+   or the room plays something else.
+   Uses app.js's helpers ($, el, current, playing, names, render) and listen.js's streams. */
+
+const RADIO_KEY = "noson.radio";
+const NUDGES = { calmer: "livelier", livelier: "calmer", older: "newer", newer: "older", deeper: "" };
+let radio = radioFresh();
+let radioBusy = false, radioChecked = 0, radioSaid = "", radioSaidTimer = 0;
+
+function radioFresh() {
+  return { on: false, group: "", seed: "", had: [], skipped: [], nudges: [], mix: localStorage.getItem("noson.radio-mix") || "mixed",
+           top: [], cur: null, curAt: 0, strays: 0 };
+}
+function radioKeep() { localStorage.setItem(RADIO_KEY, JSON.stringify(radio)); }
+try { const kept = JSON.parse(localStorage.getItem(RADIO_KEY) || "null"); if (kept && kept.on) radio = { ...radioFresh(), ...kept }; } catch (e) {}
+
+const radioReady = () => typeof spotifyAccount !== "undefined" && spotifyAccount !== "nokey";
+const sameSong = (a, b) => a.title.toLowerCase() === b.title.toLowerCase() && (a.artist || "").toLowerCase() === (b.artist || "").toLowerCase();
+const radioHad = t => radio.had.some(x => sameSong(x, t));
+
+// What the model is told: the station, with what you saved, liked and turned down among its songs worked out now.
+function radioStation() {
+  const mine = list => radio.had.filter(x => list.some(y => sameSong(x, y)));
+  const liked = radio.had.filter(x => spotifyLikes.get(`${x.title}\n${x.artist}`)?.liked);
+  const kept = [...mine(savedSongs), ...liked];
+  const nope = mine(dislikedSongs);
+  return { seed: radio.seed, had: radio.had, skipped: [...radio.skipped, ...nope], kept, nudges: radio.nudges, mix: radio.mix, top: radio.top };
+}
+
+// The next ten songs, as the model names them and Noson keeps them (new to the station, none you turned down).
+async function radioBatch() {
+  const station = JSON.stringify(radioStation());
+  const s = await vow.radio_start(station).catch(e => ({ stream: 0, error: String(e.message || e) }));
+  if (!s.stream) throw new Error(s.error === "connect" || s.error === "model" ? "Choose a model in Settings first" : "The model didn't answer");
+  let text = "";
+  for (;;) {
+    const p = await streamPoll(s.stream).catch(e => ({ text: "", done: true, error: "failed" }));
+    text += p.text;
+    if (p.done) { if (p.error) throw new Error("The model didn't answer"); break; }
+    await wait(250);
+  }
+  const songs = await vow.radio_songs(text, station).catch(() => []);
+  if (!songs.length) throw new Error("The model had no songs to add");
+  return songs;
+}
+
+function radioSay(text, linger) {
+  radioSaid = text;
+  clearTimeout(radioSaidTimer);
+  if (linger) radioSaidTimer = setTimeout(() => { radioSaid = ""; renderAir(); }, linger);
+  renderAir();
+}
+
+// Starts a station in group g. seed is what it starts from, in words. first: a song to play first (a saved song);
+// keep: the song playing now carries on and the station follows it.
+async function radioStart(g, seed, { first = null, keep = false } = {}) {
+  if (!g || radioBusy) return "Radio is busy";
+  radio = { ...radioFresh(), on: true, group: g.id, seed };
+  if (keep && g.track.title) radio.had.push({ title: g.track.title, artist: g.track.artist });
+  if (first) radio.had.push(first);
+  radioKeep();
+  radioBusy = true;
+  radioSay("Tuning in…");
+  try {
+    const top = await vow.spotify_top_tracks().catch(() => ({ songs: [] }));
+    radio.top = top.songs || [];
+    const batch = await radioBatch();
+    const songs = first ? [first, ...batch] : batch;
+    let r;
+    const u = keep ? await vow.up_next(g.host).catch(() => null) : null;
+    if (u && u.current >= 0) r = await vow.queue_songs(g.host, g.id, JSON.stringify(batch), u.current + 1);
+    else r = await vow.play_songs(g.host, g.id, JSON.stringify(songs));
+    if (r.error) throw new Error(r.error);
+    radio.had.push(...batch);
+    radioKeep();
+    radioSay(`${r.queued} songs on the way${r.missing ? `, ${r.missing} not on Spotify` : ""}`, 6000);
+    return true;
+  } catch (e) {
+    radio.on = false;
+    radioKeep();
+    radioSay(e.message, 8000);
+    return e.message;
+  } finally {
+    radioBusy = false;
+    radioChecked = Date.now();
+    refresh();
+  }
+}
+
+function radioStop() {
+  radio.on = false;
+  radioKeep();
+  radioSay("");
+}
+
+// Ten more: at the end of the queue (keep -1), or in place of everything after the song playing (a nudge).
+async function radioMore(g, replace) {
+  if (radioBusy) return;
+  radioBusy = true;
+  radioSay(replace ? "Changing what's next…" : "");
+  try {
+    const batch = await radioBatch();
+    let keep = -1;
+    if (replace) { const u = await vow.up_next(g.host).catch(() => null); if (u && u.current >= 0) keep = u.current + 1; }
+    const r = await vow.queue_songs(g.host, g.id, JSON.stringify(batch), keep);
+    if (r.error) throw new Error(r.error);
+    radio.had.push(...batch);
+    radioKeep();
+    if (replace) radioSay("Next songs changed", 5000);
+  } catch (e) {
+    radioSay(e.message, 8000);
+  } finally {
+    radioBusy = false;
+    radioChecked = Date.now();
+  }
+}
+
+function radioNudge(n) {
+  const g = home && home.groups.find(x => x.id === radio.group);
+  if (!g || !radio.on) return;
+  if (radio.nudges.includes(n)) radio.nudges = radio.nudges.filter(x => x !== n);
+  else radio.nudges = [...radio.nudges.filter(x => x !== NUDGES[n]), n].slice(-3);
+  radioKeep();
+  renderAir();
+  radioMore(g, true);
+}
+
+function radioMix(m) {
+  if (radio.mix === m) return;
+  radio.mix = m;
+  localStorage.setItem("noson.radio-mix", m);
+  radioKeep();
+  renderAir();
+  const g = home && home.groups.find(x => x.id === radio.group);
+  if (g && radio.on) radioMore(g, true);
+}
+
+// Called on every render: follows the song in the station's room, notes quick skips, ends the station when the
+// room has moved on to something else, and tops the queue up when three songs are left.
+function radioSync() {
+  $("radio-open").hidden = !radioReady() || !current()?.track.title || isProgramme(current().track);
+  if (!radio.on) { renderAir(); return; }
+  const g = home.groups.find(x => x.id === radio.group);
+  if (!g) { radioStop(); return; }
+  const t = g.track;
+  if (t.title && !(radio.cur && sameSong(radio.cur, t))) {
+    if (radio.cur && radioHad(radio.cur) && Date.now() - radio.curAt < 45000 && !radio.skipped.some(x => sameSong(x, radio.cur))) radio.skipped.push(radio.cur);
+    radio.cur = { title: t.title, artist: t.artist };
+    radio.curAt = Date.now();
+    radio.strays = radioHad(t) || radioBusy ? 0 : radio.strays + 1;
+    radioKeep();
+    if (radio.strays >= 2) { radioStop(); radioSay("Radio stopped: the room is playing something else", 6000); return; }
+  }
+  if (!radioBusy && playing(g) && Date.now() - radioChecked > 20000) {
+    radioChecked = Date.now();
+    vow.up_next(g.host).then(u => {
+      if (radio.on && u && u.current >= 0 && u.items.length - 1 - u.current <= 3) radioMore(g, false);
+    }).catch(() => {});
+  }
+  renderAir();
+}
+
+function renderAir() {
+  const g = home && home.groups.find(x => x.id === radio.group);
+  const here = radio.on && g && current() && current().id === g.id;
+  const show = here || (radioSaid && !radio.on);
+  $("air").hidden = !show;
+  if (!show) return;
+  $("air-text").textContent = radio.on ? `Radio from ${radio.seed}${radioSaid ? ` · ${radioSaid}` : ""}` : radioSaid;
+  $("air-stop").hidden = !radio.on;
+  $("air-steer").hidden = !radio.on;
+  for (const b of document.querySelectorAll("#air-steer [data-nudge]")) b.setAttribute("aria-pressed", String(radio.nudges.includes(b.dataset.nudge)));
+  for (const b of document.querySelectorAll("#air-steer [data-mix]")) b.setAttribute("aria-pressed", String(radio.mix === b.dataset.mix));
+}
+
+$("radio-open").onclick = () => {
+  const g = current();
+  if (!g || !g.track.title) return;
+  if (radio.on && radio.group === g.id) { radioStop(); return; }
+  radioStart(g, g.track.artist ? `${g.track.title} by ${g.track.artist}` : g.track.title, { keep: true });
+};
+$("air-stop").onclick = radioStop;
+for (const b of document.querySelectorAll("#air-steer [data-nudge]")) b.onclick = () => radioNudge(b.dataset.nudge);
+for (const b of document.querySelectorAll("#air-steer [data-mix]")) b.onclick = () => radioMix(b.dataset.mix);

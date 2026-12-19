@@ -6,7 +6,7 @@ let home = null;           // the last vow.state(): groups, rooms, tracks
 let focus = "";            // the group on screen, by coordinator id
 let favorites = null;
 let savedSongs = [];       // the saved songs list, oldest first, as Vow keeps it
-let spotifyAccount = "nokey";     // "in" once signed in to Spotify, "again" if that sign-in can't use Liked Songs (see extras.js)
+let spotifyAccount = "nokey";     // "in" once signed in to Spotify, "again" if that sign-in can't use Liked Songs, "more" if it can't read top tracks (see extras.js)
 let dislikedSongs = [];    // the songs turned down with the minus, oldest first
 const isDisliked = t => Boolean(t.title) && dislikedSongs.some(x => x.title === t.title && x.artist === t.artist);
 let failures = 0;
@@ -143,6 +143,7 @@ function render() {
   if (typeof mediaSync === "function") mediaSync();   // mediakeys.js
   if (typeof habitSync === "function") habitSync();   // habits.js
   if (typeof djSync === "function") djSync();         // dj.js
+  if (typeof radioSync === "function") radioSync();   // radio.js
 }
 
 // the rooms playing, and quietly after them the service it comes from (with its mark when there is one)
@@ -708,9 +709,12 @@ function renderSaved() {
     const where = el("span", "from", x.source);
     const read = el("button", "act", "Story");
     read.onclick = () => openNotes({ title: x.title, artist: x.artist, album: x.album, source: x.source, art: "" }, false);
+    const tune = el("button", "act", "Radio");
+    tune.hidden = !radioReady();
+    tune.onclick = () => { radioStart(current(), x.artist ? `${x.title} by ${x.artist}` : x.title, { first: { title: x.title, artist: x.artist } }); $("saved").hidden = true; };
     const drop = el("button", "drop", "Remove");
     drop.onclick = () => act(vow.remove_song(i).then(l => { savedSongs = l; render(); }));
-    row.append(what, where, likeButton(x), serviceLinks(x), read, drop);
+    row.append(what, where, likeButton(x), serviceLinks(x), read, tune, drop);
     out.push(row);
   });
   $("days").replaceChildren(...out);
@@ -824,7 +828,7 @@ function paintLikes(k) {
 
 function showLike(t) {
   const b = $("like");
-  b.hidden = !t.title || (spotifyAccount !== "in" && spotifyAccount !== "again");
+  b.hidden = !t.title || !["in", "again", "more"].includes(spotifyAccount);
   if (b.hidden) return;
   askLike(t, true);
   paintLike(b, spotifyLikes.get(likeKey(t)), "  L");
@@ -836,7 +840,7 @@ function likeButton(t) {
   b.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>`;
   b.setAttribute("aria-label", `“${t.title}” in Liked Songs on Spotify`);
   b.dataset.like = likeKey(t);
-  b.hidden = (spotifyAccount !== "in" && spotifyAccount !== "again") || !t.title;
+  b.hidden = !["in", "again", "more"].includes(spotifyAccount) || !t.title;
   paintLike(b, spotifyLikes.get(b.dataset.like), "");
   b.onclick = e => { e.stopPropagation(); toggleLike(t, b); };
   b.load = () => askLike(t, false);
@@ -1246,6 +1250,7 @@ document.addEventListener("keydown", e => {
   if ((e.key === "-" || e.key === "_") && !$("nope").hidden) dislikeSong();
   if ((e.key === "n" || e.key === "N") && !$("notes-open").hidden) $("notes-open").click();
   if ((e.key === "p" || e.key === "P") && !$("playlist-open").hidden) $("playlist-open").click();
+  if ((e.key === "r" || e.key === "R") && !$("radio-open").hidden) $("radio-open").click();
   if (e.key === "u" || e.key === "U") $("queue-open").click();
   if (e.key === "a" || e.key === "A" || e.key === "/") { e.preventDefault(); openAsk(); }
 });

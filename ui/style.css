@@ -1010,3 +1010,14 @@ kbd { font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; j
 .fits.ticker { text-overflow: clip; mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent); }
 .fits.ticker > span { display: inline-block; animation: ticker var(--for) ease-in-out var(--at) infinite; }
 @keyframes ticker { 0%, 22% { transform: none; } 50%, 72% { transform: translateX(var(--over)); } 100% { transform: none; } }
+
+/* the radio: one quiet line under the volume while a station plays in this room (radio.js) */
+.air { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; font-size: 12px; }
+.air[hidden] { display: none; }
+.air-text { opacity: .7; min-width: 0; }
+.air button { font-size: 12px; font-weight: 500; opacity: .7; padding: 2px 9px; border-radius: 999px; background: rgba(var(--on), .08); transition: opacity .2s, background .2s; }
+.air button:hover { opacity: 1; background: rgba(var(--on), .14); }
+.air button[aria-pressed="true"] { opacity: 1; background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.air-steer { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.air-steer[hidden] { display: none; }
+.air-mix { display: inline-flex; gap: 2px; margin-left: 6px; }

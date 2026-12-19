@@ -64,7 +64,7 @@ pub fn spotify_meta(id: str, title: str, artist: str) -> str uses Alloc
 pub const SPOTIFY_PORT: i64 = 8899;
 
 // Read playlists, make private ones from Noson's, and see, add and remove songs in Liked Songs.
-pub fn spotify_scopes() -> str { return "playlist-read-private playlist-read-collaborative playlist-modify-private user-library-read user-library-modify"; }
+pub fn spotify_scopes() -> str { return "playlist-read-private playlist-read-collaborative playlist-modify-private user-library-read user-library-modify user-top-read"; }
 
 // Where Spotify sends the browser back after sign-in; the person adds this to their app at developer.spotify.com.
 pub fn spotify_redirect() -> str uses Alloc
