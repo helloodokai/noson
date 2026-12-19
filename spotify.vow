@@ -214,3 +214,68 @@ pub fn add_items_body(ids: List[str]) -> str uses Alloc
     }
     return f"{{\"uris\": [{uris}]}}";
 }
+
+// --- when Spotify says no: what it means in words, and how long to leave it alone after "too many requests" ---
+
+// Seconds since 1970 for a time as now_utc writes it ("2026-12-19 17:50:12").
+pub fn utc_seconds(at: str) -> i64 uses Alloc
+  example utc_seconds("1970-01-02 00:00:10") == 86410
+  example utc_seconds("1970-01-01 01:02:03") == 3723
+  example utc_seconds("oops") == 0
+{
+    if at.len < 19 or not is_i64(at[11..13]) or not is_i64(at[14..16]) or not is_i64(at[17..19]) { return 0; }
+    return date_days(at[0..10]) * 86400 + parse_i64(at[11..13], 0) * 3600 + parse_i64(at[14..16], 0) * 60 + parse_i64(at[17..19], 0);
+}
+
+fn two(n: i64) -> str uses Alloc
+  example two(7) == "07"
+  example two(12) == "12"
+{
+    if n < 10 { return f"0{n}"; }
+    return f"{n}";
+}
+
+// The time, as now_utc writes it, when Spotify's Retry-After (seconds) from now runs out; a minute at least.
+pub fn rest_until(now: str, retry_after: str) -> str uses Alloc
+  example rest_until("2026-12-19 17:50:00", "120") == "2026-12-19 17:52:00"
+  example rest_until("2026-12-19 23:59:30", "") == "2026-12-20 00:00:30"
+  example rest_until("2026-12-19 17:50:00", "7200") == "2026-12-19 19:50:00"
+{
+    var wait = 60;
+    if is_i64(retry_after.trim()) and parse_i64(retry_after.trim(), 0) > wait { wait = parse_i64(retry_after.trim(), 0); }
+    let t = utc_seconds(now) + wait;
+    let day = t / 86400;
+    let s = t % 86400;
+    return f"{date_from_days(day)} {two(s / 3600)}:{two(s % 3600 / 60)}:{two(s % 60)}";
+}
+
+// Whole minutes until until (rounded up), 0 once it has passed or if there is none.
+pub fn rest_minutes(now: str, until: str) -> i64 uses Alloc
+  example rest_minutes("2026-12-19 17:50:00", "2026-12-19 17:52:00") == 2
+  example rest_minutes("2026-12-19 17:50:00", "2026-12-19 17:50:30") == 1
+  example rest_minutes("2026-12-19 17:53:00", "2026-12-19 17:52:00") == 0
+  example rest_minutes("2026-12-19 17:53:00", "") == 0
+{
+    if until.trim().len == 0 { return 0; }
+    let left = utc_seconds(until.trim()) - utc_seconds(now);
+    if left <= 0 { return 0; }
+    return (left + 59) / 60;
+}
+
+// What a refusal from Spotify means, for the person: status 0 is no answer at all.
+pub fn spotify_trouble(status: i64, minutes: i64) -> str uses Alloc
+  example spotify_trouble(429, 90).contains("about 90 minutes")
+  example spotify_trouble(429, 1).contains("about a minute")
+  example spotify_trouble(403, 0).contains("403")
+  example spotify_trouble(0, 0) == "Couldn't reach Spotify"
+  example spotify_trouble(503, 0).contains("503")
+{
+    if status == 429 {
+        if minutes <= 1 { return "Spotify asked Noson to slow down; try again in about a minute"; }
+        return f"Spotify asked Noson to slow down; try again in about {minutes} minutes";
+    }
+    if status == 401 or status == 403 { return f"Spotify refused Noson ({status}); check your app in Spotify's developer dashboard"; }
+    if status >= 500 { return f"Spotify is having trouble ({status}); try again soon"; }
+    if status == 0 { return "Couldn't reach Spotify"; }
+    return f"Spotify said no ({status})";
+}

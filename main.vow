@@ -484,6 +484,22 @@ pub fn spotify_sign_out() -> bool uses Env, Fs(write), Secret {
     return keychain_delete("SPOTIFY_REFRESH");
 }
 
+// After Spotify says "too many requests", Noson leaves it alone until the time it gave (Retry-After) has passed:
+// asking again sooner only makes the wait longer. Kept in a file, so every part of Noson keeps to it.
+fn spotify_rest_file() -> str uses Env, Alloc { return f"{cache_dir()}/spotify-rest.txt"; }
+
+// Minutes Noson should still leave Spotify alone; 0 when it may ask.
+fn spotify_rest_left() -> i64 uses Env, Fs(read), Clock {
+    return rest_minutes(now_utc(), try_read_file(spotify_rest_file(), ""));
+}
+
+// Notes a "too many requests" answer, so Noson waits as long as Spotify asked.
+fn spotify_rest(r: HttpResponse) uses Env, Fs, Clock {
+    if r.status != 429 { return; }
+    make_dir(cache_dir());
+    write_file(spotify_rest_file(), rest_until(now_utc(), http_header(r.headers, "Retry-After")));
+}
+
 struct UserToken { token: str, scope: str, }
 
 // A short-lived token that acts as the signed-in person, and what it may do; token "" if not signed in or
@@ -505,15 +521,17 @@ fn spotify_user() -> UserToken uses Secret, Net("accounts.spotify.com") timeout 
 pub struct SpotifyLists { lists: List[SpotifyList], error: str, }
 
 // The signed-in person's playlists, theirs and the ones they follow, in Spotify's order (up to 200).
-pub fn spotify_playlists() -> SpotifyLists uses Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10 {
+pub fn spotify_playlists() -> SpotifyLists uses Env, Fs, Clock, Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10 {
     var out = list(SpotifyList);
+    let rest = spotify_rest_left();
+    if rest > 0 { return SpotifyLists { lists: out, error: spotify_trouble(429, rest), }; }
     let token = spotify_user().token;
     if token.len == 0 { return SpotifyLists { lists: out, error: "signin", }; }
     var url = "https://api.spotify.com/v1/me/playlists?limit=50";
     var pages = 0;
     while url.len > 0 and pages < 4 {
         let r = http_request("GET", url, list_of([f"Authorization: Bearer {token}"]), "");
-        if not r.ok { return SpotifyLists { lists: out, error: f"spotify {r.status}", }; }
+        if not r.ok { spotify_rest(r); return SpotifyLists { lists: out, error: spotify_trouble(r.status, spotify_rest_left()), }; }
         for l in spotify_lists(r.body) { out.push(l); }
         url = json_str(r.body, "next", "");
         if not url.starts_with("https://api.spotify.com/") { url = ""; }
@@ -591,7 +609,7 @@ pub struct Played { queued: i64, missing: i64, error: str, }
 // of its queue: each is found on Spotify and played through the household's own Spotify account on Sonos.
 pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
   requires private_ip(host) and starts_with(coordinator, "RINCON_")
-  uses Secret, Net timeout 20
+  uses Env, Fs, Clock, Secret, Net timeout 20
 {
     return to_queue(host, coordinator, songs, 0, true);
 }
@@ -600,12 +618,14 @@ pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
 // at 0 or more, everything after the first keep tracks goes first (the radio, changing what comes next).
 pub fn queue_songs(host: str, coordinator: str, songs: str, keep: i64) -> Played
   requires private_ip(host) and starts_with(coordinator, "RINCON_")
-  uses Secret, Net timeout 20
+  uses Env, Fs, Clock, Secret, Net timeout 20
 {
     return to_queue(host, coordinator, songs, keep, false);
 }
 
-fn to_queue(host: str, coordinator: str, songs: str, keep: i64, start: bool) -> Played uses Secret, Net timeout 20 {
+fn to_queue(host: str, coordinator: str, songs: str, keep: i64, start: bool) -> Played uses Env, Fs, Clock, Secret, Net timeout 20 {
+    let rest = spotify_rest_left();
+    if rest > 0 { return Played { queued: 0, missing: 0, error: spotify_trouble(429, rest), }; }
     let token = spotify_token();
     if token.len == 0 { return Played { queued: 0, missing: 0, error: "Add your Spotify key in Settings first", }; }
     let n = json_len(songs, "");
@@ -615,6 +635,13 @@ fn to_queue(host: str, coordinator: str, songs: str, keep: i64, start: bool) -> 
                                 headers: list_of([f"Authorization: Bearer {token}"]), body: "", });
     }
     let found = http_all(asks);
+    var refused = -1;                              // Spotify's status when it would not search, or -1
+    for f in found {
+        if not f.ok and refused < 0 { refused = f.status; spotify_rest(f); }
+    }
+    if refused >= 0 and refused != 404 and found.len > 0 and not found[0].ok {
+        return Played { queued: 0, missing: n, error: spotify_trouble(refused, spotify_rest_left()), };
+    }
     // Spotify's account number on this Sonos, from a Spotify address it already knows
     var sn = spotify_sn(browse(host, "FV:2"));
     if sn.len == 0 { sn = spotify_sn(browse(host, "Q:0")); }
@@ -1507,12 +1534,13 @@ pub struct TopTracks { songs: List[PlaylistSong], error: str, }
 
 // Your most played tracks on Spotify over the last few months (up to 30); error "signin" or "again" when Noson
 // cannot read them (not signed in, or signed in before it asked to).
-pub fn spotify_top_tracks() -> TopTracks uses Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10 {
+pub fn spotify_top_tracks() -> TopTracks uses Env, Fs, Clock, Secret, Net("accounts.spotify.com", "api.spotify.com") timeout 10 {
+    if spotify_rest_left() > 0 { return TopTracks { songs: list(PlaylistSong), error: "busy", }; }
     let me = spotify_user();
     if me.token.len == 0 { return TopTracks { songs: list(PlaylistSong), error: "signin", }; }
     if not has_scope(me.scope, "user-top-read") { return TopTracks { songs: list(PlaylistSong), error: "again", }; }
     let r = http_request("GET", "https://api.spotify.com/v1/me/top/tracks?limit=30&time_range=medium_term", list_of([f"Authorization: Bearer {me.token}"]), "");
-    if not r.ok { return TopTracks { songs: list(PlaylistSong), error: f"spotify {r.status}", }; }
+    if not r.ok { spotify_rest(r); return TopTracks { songs: list(PlaylistSong), error: spotify_trouble(r.status, spotify_rest_left()), }; }
     return TopTracks { songs: spotify_top(r.body), error: "", };
 }
 
@@ -2002,7 +2030,7 @@ fn wait_for(job: i64, l: Lookup) -> Next uses Alloc {
 fn answered(l: Lookup) -> Next uses Alloc { return Next { lookup: l, jobs: list(i64), slots: list(i64), done: true, }; }
 
 // Starts a page call that needs the web, answering at once when the answer is kept already.
-fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, Secret, Alloc {
+fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, Secret, Alloc, Clock {
     let title = json_str(args, "title", "");
     let artist = json_str(args, "artist", "");
     let l = Lookup { call: call, kind: keep(name), title: keep(title), artist: keep(artist), link: "", found: "", step: 1, left: 0, asked: false, token: "", };
@@ -2024,6 +2052,7 @@ fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, 
     }
     if name == "spotify_liked" {
         if title.len == 0 { reply_error(call, "spotify_liked needs a title"); return answered(l); }
+        if spotify_rest_left() > 0 { reply(call, liked_json("", false, "busy")); return answered(l); }
         let job = fetch_spotify_token();
         if job == 0 { reply(call, liked_json("", false, "signin")); }
         return wait_for(job, l);
@@ -2037,8 +2066,16 @@ fn start_lookup(call: i64, name: str, args: str) -> Next uses Env, Fs, Ui, Net, 
     return wait_for(job, l);
 }
 
+// "busy" when Spotify said too many requests (and Noson now waits a minute or more), else "failed".
+fn liked_failed(code: i64) -> str uses Env, Fs, Clock, Alloc {
+    if code != 429 { return "failed"; }
+    make_dir(cache_dir());
+    write_file(spotify_rest_file(), rest_until(now_utc(), ""));
+    return "busy";
+}
+
 // Whether a song is in Liked Songs: 1 the token, 2 the song's id, 3 the answer. id rides along in found.
-fn step_liked(e: LoopEvent, was: Lookup, ok: bool) -> Next uses Secret, Ui, Net, Alloc {
+fn step_liked(e: LoopEvent, was: Lookup, ok: bool) -> Next uses Secret, Ui, Net, Alloc, Clock, Env, Fs {
     var l = was;
     if l.step == 1 {
         l.token = json_str(e.text, "access_token", "");
@@ -2053,7 +2090,7 @@ fn step_liked(e: LoopEvent, was: Lookup, ok: bool) -> Next uses Secret, Ui, Net,
     }
     if l.step == 2 {
         let id = spotify_pick(e.text, l.artist);
-        if not ok { reply(l.call, liked_json("", false, "failed")); return answered(l); }   // ask again next time
+        if not ok { reply(l.call, liked_json("", false, liked_failed(e.code))); return answered(l); }   // ask again next time
         if id.len == 0 { reply(l.call, liked_json("", false, "")); return answered(l); }
         l.found = id;
         l.step = 3;
@@ -2061,13 +2098,13 @@ fn step_liked(e: LoopEvent, was: Lookup, ok: bool) -> Next uses Secret, Ui, Net,
         if job == 0 { reply(l.call, liked_json(id, false, "failed")); }
         return wait_for(job, l);
     }
-    if not ok { reply(l.call, liked_json(l.found, false, "failed")); return answered(l); }
+    if not ok { reply(l.call, liked_json(l.found, false, liked_failed(e.code))); return answered(l); }
     reply(l.call, liked_json(l.found, says_liked(e.text), ""));
     return answered(l);
 }
 
 // One web answer (e) for a waiting call: the next requests, or the call's answer. slot is which picture it was.
-fn step_lookup(e: LoopEvent, was: Lookup, slot: i64) -> Next uses Env, Fs, Ui, Net, Secret, Alloc {
+fn step_lookup(e: LoopEvent, was: Lookup, slot: i64) -> Next uses Env, Fs, Ui, Net, Secret, Alloc, Clock {
     var l = was;
     let call = l.call;
     let ok = e.ok and e.code >= 200 and e.code < 300;

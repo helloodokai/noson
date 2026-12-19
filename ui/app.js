@@ -816,6 +816,7 @@ function paintLike(b, s, key) {
   b.dataset.tip = !asked ? `Liked Songs${key}`
     : s.error === "again" ? "Sign in to Spotify again so Noson can use Liked Songs (opens Settings)"
     : s.error === "signin" ? "Couldn't sign in to Spotify (opens Settings)"
+    : s.error === "busy" ? "Spotify asked Noson to slow down; try again in a few minutes"
     : s.error ? "Couldn't reach Spotify"
     : s.id === "" ? "Not on Spotify"
     : on ? `In Liked Songs (again to take out)${key}` : `Add to Liked Songs${key}`;

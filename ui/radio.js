@@ -113,10 +113,12 @@ async function radioMore(g, replace) {
     if (replace) radioSay("Next songs changed", 5000);
   } catch (e) {
     radioSay(e.message, 8000);
+    radioChecked = Date.now() + 5 * 60000;          // asking again at once would only make things worse
+    return;
   } finally {
     radioBusy = false;
-    radioChecked = Date.now();
   }
+  radioChecked = Date.now();
 }
 
 function radioNudge(n) {

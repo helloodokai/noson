@@ -279,9 +279,10 @@ async function openSpotifyLists() {
   if (!signed) return;
   if (!spotifyLists) {
     renderSpotifyLists();
-    spotifyLists = await vow.spotify_playlists().catch(() => ({ lists: [], error: "failed" }));
+    spotifyLists = await vow.spotify_playlists().catch(() => ({ lists: [], error: "Couldn't reach Spotify" }));
   }
   renderSpotifyLists();
+  if (spotifyLists.error) spotifyLists = null;     // asked afresh next time
 }
 
 function renderSpotifyLists() {
@@ -290,7 +291,7 @@ function renderSpotifyLists() {
     box.replaceChildren(...Array.from({ length: 6 }, () => { const t = el("div", "tile"); t.append(el("div", "cover waiting"), el("div", "name bone")); return t; }));
     return;
   }
-  if (spotifyLists.error) { box.replaceChildren(el("p", "empty", spotifyLists.error === "signin" ? "Sign in to Spotify again in Settings." : "Couldn't reach Spotify just now.")); return; }
+  if (spotifyLists.error) { box.replaceChildren(el("p", "empty", spotifyLists.error === "signin" ? "Sign in to Spotify again in Settings." : `${spotifyLists.error}.`)); return; }
   const find = $("spl-find").value.trim().toLowerCase();
   const shown = spotifyLists.lists.filter(l => !find || l.name.toLowerCase().includes(find));
   if (!shown.length) { box.replaceChildren(el("p", "empty", find ? "No playlist by that name." : "No playlists on this Spotify account yet.")); return; }
