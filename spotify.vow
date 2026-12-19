@@ -9,21 +9,33 @@ pub fn spotify_search_url(title: str, artist: str) -> str uses Alloc
     return f"https://api.spotify.com/v1/search?type=track&limit=5&q={url_encode(f"track:{title} artist:{artist}")}";
 }
 
-// The id of the best match in a search answer: the first whose artist is the one asked for, else the first; ""
-// if there are none.
+// The id of the first song in a search answer by the artist asked for (any of its artists; "Chicks On Speed" matches
+// "Chicks on Speed feat. X" and the other way round); "" if none is theirs: a near miss would play someone else's song.
+// With no artist asked for, the first.
 pub fn spotify_pick(answer: str, artist: str) -> str uses Alloc
   example spotify_pick("{\"tracks\":{\"items\":[{\"id\":\"a1\",\"artists\":[{\"name\":\"Other\"}]},{\"id\":\"b2\",\"artists\":[{\"name\":\"PSB\"}]}]}}", "psb") == "b2"
-  example spotify_pick("{\"tracks\":{\"items\":[{\"id\":\"a1\",\"artists\":[{\"name\":\"Other\"}]}]}}", "PSB") == "a1"
+  example spotify_pick("{\"tracks\":{\"items\":[{\"id\":\"a1\",\"artists\":[{\"name\":\"Other\"}]}]}}", "PSB") == ""
+  example spotify_pick("{\"tracks\":{\"items\":[{\"id\":\"a1\",\"artists\":[{\"name\":\"X\"},{\"name\":\"Cooper T\"}]}]}}", "cooper t") == "a1"
+  example spotify_pick("{\"tracks\":{\"items\":[{\"id\":\"a1\",\"artists\":[{\"name\":\"DJ S.K.T\"}]}]}}", "DJ S.K.T, GAZZ") == "a1"
+  example spotify_pick("{\"tracks\":{\"items\":[{\"id\":\"a1\",\"artists\":[{\"name\":\"Other\"}]}]}}", "") == "a1"
   example spotify_pick("{\"tracks\":{\"items\":[]}}", "PSB") == ""
   example spotify_pick("not json", "PSB") == ""
 {
     let n = json_len(answer, "tracks.items");
+    let want = artist.trim().to_lower();
+    if want.len == 0 {
+        if n > 0 { return json_str(answer, "tracks.items.0.id", ""); }
+        return "";
+    }
     for i in 0..n {
-        if json_str(answer, f"tracks.items.{i}.artists.0.name", "").to_lower() == artist.trim().to_lower() {
-            return json_str(answer, f"tracks.items.{i}.id", "");
+        let m = json_len(answer, f"tracks.items.{i}.artists");
+        for j in 0..m {
+            let name = json_str(answer, f"tracks.items.{i}.artists.{j}.name", "").trim().to_lower();
+            if name.len > 0 and (name == want or name.contains(want) or want.contains(name)) {
+                return json_str(answer, f"tracks.items.{i}.id", "");
+            }
         }
     }
-    if n > 0 { return json_str(answer, "tracks.items.0.id", ""); }
     return "";
 }
 

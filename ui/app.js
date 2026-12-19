@@ -691,7 +691,7 @@ function day(saved) {
 let savedSay = "";   // how playing the list went, shown in place of the count for a few seconds
 function renderSaved() {
   $("saved-count").textContent = savedSay || (savedSongs.length === 1 ? "1 song" : `${savedSongs.length} songs`);
-  for (const id of ["export-csv", "export-txt"]) $(id).disabled = !savedSongs.length;
+  for (const id of ["export-csv", "export-txt", "saved-play", "saved-shuffle"]) $(id).disabled = !savedSongs.length;
   if (!savedSongs.length) {
     $("days").replaceChildren(el("p", "empty", "Nothing saved yet. Press Save song while something you like is playing."));
     return;
@@ -721,12 +721,17 @@ function renderSaved() {
 }
 
 // Plays the saved songs as they are listed, from the k-th on and round to the ones before it, like a playlist.
-async function playSavedFrom(k) {
+// Plays the saved songs as a list (newest first, from the k-th shown, round to the start), or shuffled.
+async function playSavedFrom(k, shuffled) {
   const g = current();
   if (!g) return;
   const shown = [...savedSongs].reverse();
-  const songs = shown.slice(k).concat(shown.slice(0, k)).slice(0, 100);   // Sonos takes them one at a time; 100 is plenty
+  let order = shown.slice(k).concat(shown.slice(0, k));
+  if (shuffled) order = order.map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+  const songs = order.slice(0, 100);   // Sonos takes them one at a time; 100 is plenty
   const say = t => { savedSay = t; renderSaved(); };
+  // the order is ours: the room's own shuffle would start somewhere else
+  if (g.shuffle) await vow.set_play_mode(g.host, false, g.repeat).catch(() => false);
   say(`Finding ${songs.length} on Spotify…`);
   const r = await vow.play_songs(g.host, g.id, JSON.stringify(songs.map(s => ({ title: s.title, artist: s.artist })))).catch(() => ({ error: "Could not reach the speaker" }));
   say(r.error ? r.error : `Playing on ${names(g)}${r.missing ? ` (${r.missing} not on Spotify)` : ""}`);
@@ -1203,6 +1208,8 @@ for (const b of document.querySelectorAll("#turn-down button")) {
 $("toggle").onclick = toggle;
 $("next").onclick = () => act(vow.next(current().host));
 $("prev").onclick = () => act(vow.previous(current().host));
+$("saved-play").onclick = () => playSavedFrom(0, false);
+$("saved-shuffle").onclick = () => playSavedFrom(0, true);
 $("shuffle").onclick = () => { const g = current(); act(vow.set_play_mode(g.host, !g.shuffle, g.repeat)); };
 $("repeat").onclick = () => {
   const g = current();
