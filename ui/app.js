@@ -798,7 +798,7 @@ function askLikes() {
     vow.spotify_liked(t.title, t.artist).catch(() => ({ error: "failed" })).then(r => {
       likesAsking--;
       spotifyLikes.set(likeKey(t), r);
-      if (r.error === "failed") setTimeout(() => { if (spotifyLikes.get(likeKey(t)) === r) spotifyLikes.delete(likeKey(t)); }, 60000);
+      if (r.error === "failed" || r.error === "busy") setTimeout(() => { if (spotifyLikes.get(likeKey(t)) === r) spotifyLikes.delete(likeKey(t)); }, 60000);
       done(r);
       paintLikes(likeKey(t));
       askLikes();
@@ -844,15 +844,18 @@ function likeButton(t) {
   b.hidden = !["in", "again", "more"].includes(spotifyAccount) || !t.title;
   paintLike(b, spotifyLikes.get(b.dataset.like), "");
   b.onclick = e => { e.stopPropagation(); toggleLike(t, b); };
-  b.load = () => askLike(t, false);
-  if (!b.hidden && !spotifyLikes.has(b.dataset.like)) seen.observe(b);
+  // a list's hearts ask Spotify only when clicked: asking for every row at once runs into Spotify's limits
   return b;
 }
 
 async function toggleLike(t, b) {
-  const k = likeKey(t), s = spotifyLikes.get(k);
+  const k = likeKey(t);
+  const unknown = !spotifyLikes.has(k);
+  if (unknown) { askLike(t, true); await spotifyLikes.get(k); }
+  const s = spotifyLikes.get(k);
   if (s && (s.error === "again" || s.error === "signin")) { openSettings(); return; }
   if (!s || s instanceof Promise || !s.id) return;
+  if (unknown && s.liked) return;                  // it showed empty only because Noson hadn't asked: already liked
   const on = !s.liked;
   spotifyLikes.set(k, { id: s.id, liked: on });
   if (on) chosen(b);
