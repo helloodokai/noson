@@ -736,6 +736,7 @@ h1, h2, .library-head h2 { text-wrap: balance; }
 /* buttons answer the pointer: a lift on hover, a press as they are pressed */
 .skip { transition: transform .12s var(--ease), opacity .2s; }
 .skip:not(:disabled):hover { opacity: 1; transform: scale(1.08); }
+.skip.scrubbing { opacity: 1; transform: scale(.94); }
 .pill { transition: transform .15s var(--ease), background .2s, box-shadow .2s, opacity .2s; }
 .pill:not(:disabled):active { transform: scale(.96); }
 .play:active { transform: scale(.93); }

@@ -1051,7 +1051,7 @@ function take(h) {
   quietDown(h);
   if (!current() && shown.length) focus = (groupOf(shown[0]) || { id: focus }).id;
   const g = current();
-  if (g) clock = { at: Date.now(), pos: g.track.position };
+  if (g && !scrub?.moving) clock = { at: Date.now(), pos: g.track.position };   // while scrubbing, the hand holds the time
   render();
   heardFrom(h);
 }
@@ -1206,8 +1206,65 @@ for (const b of document.querySelectorAll("#turn-down button")) {
 }
 
 $("toggle").onclick = toggle;
-$("next").onclick = () => act(vow.next(current().host));
-$("prev").onclick = () => act(vow.previous(current().host));
+// Back goes to the start of the song; pressed again within 5 seconds, to the song before.
+let backAt = 0;
+function back() {
+  const g = current();
+  if (!g) return;
+  if (live(g) || Date.now() - backAt < 5000) { backAt = 0; act(vow.previous(g.host)); return; }
+  backAt = Date.now();
+  clock = { at: Date.now(), pos: 0 };
+  tick();
+  act(vow.seek(g.host, 0));
+}
+const skips = { prev: back, next: () => act(vow.next(current().host)) };
+
+// Holding back or next (or its arrow key) runs through the song, faster the longer it is held; letting go plays
+// from there. A tap skips as before. Only the place let go of goes to the speaker.
+let scrub = null;
+function scrubStart(dir) {
+  const g = current();
+  scrubEnd(true);
+  if (!g || live(g) || !g.track.duration) return;
+  const s = scrub = { dir, g, held: Date.now(), moving: false, pos: 0 };
+  s.wait = setTimeout(() => {
+    s.moving = true;
+    s.pos = Math.min(g.track.duration, clock.pos + (playing(g) ? (Date.now() - clock.at) / 1000 : 0));
+    s.beat = setInterval(() => {
+      const t = (Date.now() - s.held) / 1000;
+      s.pos = Math.max(0, Math.min(g.track.duration - 1, s.pos + dir * (t < 2 ? 2 : t < 5 ? 5 : 10)));
+      clock = { at: Date.now(), pos: s.pos };
+      tick();
+    }, 150);
+    $(dir < 0 ? "prev" : "next").classList.add("scrubbing");
+  }, 400);
+}
+// The button or arrow key being held, so letting go of it can tell a tap from a hold.
+let pressed = null;
+function letGo(id) {
+  if (pressed !== id) return;
+  pressed = null;
+  if (!scrubEnd(false)) skips[id]();
+}
+// Ends a hold; true if it ran through the song (so it was no tap). cancel drops the place instead of playing it.
+function scrubEnd(cancel) {
+  const s = scrub;
+  scrub = null;
+  if (!s) return false;
+  clearTimeout(s.wait);
+  clearInterval(s.beat);
+  $(s.dir < 0 ? "prev" : "next").classList.remove("scrubbing");
+  if (!s.moving) return false;
+  if (!cancel) { clock = { at: Date.now(), pos: Math.round(s.pos) }; act(vow.seek(s.g.host, Math.round(s.pos))); }
+  return true;
+}
+for (const [id, dir] of [["prev", -1], ["next", 1]]) {
+  const b = $(id);
+  b.onpointerdown = e => { if (e.button === 0) { b.setPointerCapture(e.pointerId); pressed = id; scrubStart(dir); } };
+  b.onpointerup = () => letGo(id);
+  b.onpointercancel = () => { pressed = null; scrubEnd(false); };
+  b.onclick = e => { if (e.detail === 0) skips[id](); };   // Enter or Space on the button; a mouse is handled above
+}
 $("saved-play").onclick = () => playSavedFrom(0, false);
 $("saved-shuffle").onclick = () => playSavedFrom(0, true);
 $("shuffle").onclick = () => { const g = current(); act(vow.set_play_mode(g.host, !g.shuffle, g.repeat)); };
@@ -1242,6 +1299,10 @@ $("export-csv").onclick = () => exportSongs("csv");
 $("export-txt").onclick = () => exportSongs("txt");
 vow.songs().then(l => { savedSongs = l; render(); }).catch(() => {});
 
+document.addEventListener("keyup", e => {
+  if (e.key === "ArrowLeft") letGo("prev");
+  if (e.key === "ArrowRight") letGo("next");
+});
 document.addEventListener("keydown", e => {
   if (!home || e.metaKey || e.ctrlKey) return;
   if (e.key === "Escape") { leaveScreens(); closeAsk(); }
@@ -1254,8 +1315,11 @@ document.addEventListener("keydown", e => {
   const open = overlays.some(id => !$(id).hidden);              // these act on the song, so only on its screen
   if (open) return;
   // a key the page leaves unhandled makes the Mac web view beep, so the arrows say they were used
-  if (e.key === "ArrowLeft") { e.preventDefault(); if (!$("prev").disabled) $("prev").click(); }
-  if (e.key === "ArrowRight") { e.preventDefault(); if (!$("next").disabled) $("next").click(); }
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    const id = e.key === "ArrowLeft" ? "prev" : "next";
+    if (!e.repeat && !$(id).disabled) { pressed = id; scrubStart(id === "prev" ? -1 : 1); }
+  }
   if ((e.key === "+" || e.key === "=") && !$("keep").hidden) keepSong();
   if ((e.key === "l" || e.key === "L") && !e.metaKey && !e.ctrlKey) likeSong();
   if ((e.key === "-" || e.key === "_") && !$("nope").hidden) dislikeSong();
