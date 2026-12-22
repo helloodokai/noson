@@ -14,6 +14,7 @@ function heardFrom(h) {
   for (const g of h.groups) {
     const t = g.track;
     if (!playing(g) || !t.title) continue;
+    if (isMac(g) && !isMusic(t)) continue;      // a video in a browser is not something you listened to
     const rooms = g.rooms.map(r => r.name).join(" + ");
     const key = `${t.title}\n${t.artist}\n${rooms}`;
     if (logged.get(g.id) === key) continue;

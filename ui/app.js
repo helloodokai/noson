@@ -13,6 +13,7 @@ let failures = 0;
 let polling = false;
 let drag = null;           // a room being dragged: for its volume, or to another group
 let clock = { at: 0, pos: 0 };     // where the track was at the last poll, so time moves between polls
+let polledAt = 0;                  // when that poll came
 const holds = new Map();           // what the person is changing right now: the speakers' value waits
 const art = new Map();             // url -> data: URL, or a promise of one
 const tones = new Map();           // data: URL -> its palette: base, deep and accent colours
@@ -29,6 +30,9 @@ const hold = (key, ms = 2500) => holds.set(key, Date.now() + ms);
 const held = key => (holds.get(key) || 0) > Date.now();
 const playing = g => g.state === "PLAYING" || g.state === "TRANSITIONING";
 const live = g => g.track.duration === 0;
+// This Mac is a room like the others, but Sonos can't group it or hand it a queue
+const isMac = x => Boolean(x) && x.host === "mac";
+const isMusic = t => t.service === "Spotify" || t.service === "Apple Music";
 const current = () => home && home.groups.find(g => g.id === focus);
 const groupOf = roomId => home.groups.find(g => g.rooms.some(r => r.id === roomId));
 const names = g => g.rooms.map(r => r.name).join(" · ");
@@ -164,8 +168,8 @@ function showWhere(g) {
 // Move to: the music of the rooms on screen goes to another room, and these go quiet. Offered while there
 // is a song to move and a room to take it.
 function showMove(g) {
-  const others = home.groups.flatMap(o => o.id === g.id ? [] : o.rooms).sort((a, b) => a.name.localeCompare(b.name));
-  const sig = g.track.title ? `${g.id}|${others.map(r => r.id).join(",")}` : "";
+  const others = isMac(g) ? [] : home.groups.flatMap(o => o.id === g.id || isMac(o) ? [] : o.rooms).sort((a, b) => a.name.localeCompare(b.name));
+  const sig = g.track.title && others.length ? `${g.id}|${others.map(r => r.id).join(",")}` : "";
   const move = $("move");
   move.hidden = !sig;
   if (move.dataset.sig === sig) return;
@@ -317,6 +321,8 @@ function renderNow() {
   $("toggle").classList.toggle("paused", !on);
   $("toggle").setAttribute("aria-label", on ? "Pause" : "Play");
   for (const id of ["prev", "next", "shuffle", "repeat"]) $(id).disabled = live(g);
+  for (const id of ["shuffle", "repeat"]) if (isMac(g) && !isMusic(g.track)) $(id).disabled = true;   // only the music apps have these
+  $("queue-open").hidden = isMac(g);
   $("shuffle").setAttribute("aria-pressed", String(g.shuffle));
   $("repeat").setAttribute("aria-pressed", String(g.repeat !== "none"));
   $("repeat").textContent = g.repeat === "one" ? "Repeat one" : "Repeat";
@@ -353,7 +359,7 @@ function roomTile(r, g) {
   tune.onpointerdown = e => e.stopPropagation();
   tune.onclick = () => ($("eq").hidden || eqState.room?.id !== r.id ? openEq(r, tune) : closeEq());
   const acts = el("span", "acts");
-  acts.append(tune, mute);
+  acts.append(...(isMac(r) ? [mute] : [tune, mute]));
   row.append(acts);
   tile.append(row);
   if (g.rooms.length > 1) {
@@ -449,16 +455,26 @@ function syncMutes() {
 }
 function muteAll() { const rooms = everyRoom(); if (rooms.length) muteRooms(rooms, !allMuted(rooms)); }
 
+// Puts a group on screen, its clock running from where its own song was at the last poll.
+function showGroup(g) {
+  if (g.id !== focus) clock = { at: polledAt, pos: g.track.position };
+  focus = g.id;
+  render();
+}
+
+// The cover beside a group's name: the one that came with its song, or one found for it.
+const smallCover = g => (g.track.art ? picture(g.track.art) : g.track.title && !live(g) ? nowCover(g) : "") || "";
+
 // A group's label: its cover and what it is playing, so a group reads as one thing; a click puts it on screen.
 function groupHead(g) {
   const head = el("button", "ghead");
-  const data = g.track.art && picture(g.track.art);
+  const data = smallCover(g);
   const art = el("i", "gart");
   if (data) art.style.backgroundImage = `url("${data}")`;
   const what = g.track.title ? g.track.title : "Nothing playing";
-  head.append(art, el("span", "gwhat", playing(g) ? what : `${what} · paused`));
+  head.append(art, el("span", "gwhat", playing(g) || !g.track.title ? what : `${what} · paused`));
   head.title = `${g.rooms.map(r => r.name).join(", ")}: ${what}`;
-  head.onclick = () => { focus = g.id; render(); };
+  head.onclick = () => showGroup(g);
   return head;
 }
 
@@ -509,6 +525,7 @@ function evenOut(g) {
 }
 
 function renderHouse() {
+  $("hint-join").hidden = everyRoom().length < 2;
   const was = new Map();   // where each group and room was drawn
   for (const n of $("groups").querySelectorAll("[data-group], [data-room]"))
     was.set(n.dataset.room ? `r:${n.dataset.room}` : `g:${n.dataset.group}`, n.getBoundingClientRect());
@@ -578,7 +595,7 @@ function roomRow(r, g) {
   const move = el("select", "rmove");
   move.setAttribute("aria-label", `Move ${r.name}`);
   move.append(new Option("Move", "", true, true));
-  for (const o of [...home.groups].sort(byName)) if (o.id !== g.id) move.append(new Option(`With ${o.rooms.map(x => x.name).join(", ")}`, o.id));
+  for (const o of [...home.groups].sort(byName)) if (o.id !== g.id && !isMac(o) && !isMac(g)) move.append(new Option(`With ${o.rooms.map(x => x.name).join(", ")}`, o.id));
   if (g.rooms.length > 1) move.append(new Option("On its own", "-"));
   move.disabled = move.options.length < 2;
   move.onchange = () => { const t = move.value; if (t) regroup(r, t === "-" ? "" : t); };
@@ -609,12 +626,12 @@ function renderRooms() {
     box.dataset.group = g.id;
     const head = el("button", "rhead");
     const art = el("i", "gart");
-    const data = g.track.art && picture(g.track.art);
+    const data = smallCover(g);
     if (data) art.style.backgroundImage = `url("${data}")`;
     head.append(art);
     head.append(el("span", "rplaying", g.track.title ? `${g.track.title}${g.track.artist ? " · " + g.track.artist : ""}` : "Nothing playing"));
     head.append(el("span", "rshow", g.id === focus ? "Showing" : "Show"));
-    head.onclick = () => { focus = g.id; $("rooms").hidden = true; render(); };
+    head.onclick = () => { $("rooms").hidden = true; showGroup(g); };
     const tools = el("div", "rtools");
     for (const b of [evenOut(g), groupMute(g)]) if (b) tools.append(b);
     box.append(head, ...(tools.children.length ? [tools] : []), ...g.rooms.map(r => roomRow(r, g)));
@@ -647,13 +664,13 @@ function glide(was) {
 
 function renderLibrary() {
   const g = current();
-  $("library-target").textContent = g ? `Plays on ${names(g)}` : "";
+  $("library-target").textContent = isMac(g) ? "Pick a Sonos room to play these" : g ? `Plays on ${names(g)}` : "";
   if (favorites === null) {
     $("tiles").dataset.sig = "";
     $("tiles").replaceChildren(...Array.from({ length: 8 }, () => { const t = el("div", "tile"); t.append(el("div", "cover waiting"), el("div", "name bone")); return t; }));
     return;
   }
-  if (!favorites.length) { $("tiles").dataset.sig = ""; $("tiles").replaceChildren(el("p", "empty", "No favourites yet. Add some in the Sonos app.")); return; }
+  if (!favorites.length) { $("tiles").dataset.sig = ""; $("tiles").replaceChildren(el("p", "empty", speaker === "mac" ? "Favourites come from Sonos." : "No favourites yet. Add some in the Sonos app.")); return; }
   // redrawn only when something in it changed, so hovering and pictures settling in are not cut short
   const pics = favorites.map(f => {
     const data = f.art ? picture(f.art) : "";
@@ -668,7 +685,7 @@ function renderLibrary() {
     const c = el("div", "cover");
     if (pics[i]) c.style.backgroundImage = `url("${pics[i]}")`; else c.classList.add("waiting");
     b.append(c, el("div", "name", f.title));
-    b.onclick = () => { const g = current(); $("library").hidden = true; act(vow.play_favorite(g.host, g.id, f.index)); };
+    b.onclick = () => { const g = current(); if (isMac(g)) return; $("library").hidden = true; act(vow.play_favorite(g.host, g.id, f.index)); };
     return b;
   }));
 }
@@ -899,7 +916,7 @@ function moveDrag(e) {
   if (!d) return;
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (!d.mode && Math.hypot(dx, dy) > 5) {
-    d.mode = Math.abs(dy) > Math.abs(dx) ? "level" : "move";
+    d.mode = Math.abs(dy) > Math.abs(dx) || isMac(d.room) ? "level" : "move";
     if (d.mode === "level") d.tile.classList.add("dragging-level");
     else {
       d.tile.classList.add("lifted");
@@ -921,7 +938,7 @@ function moveDrag(e) {
     const alone = under && under.closest(".alone");
     document.querySelectorAll(".group.target, .alone.target").forEach(n => n.classList.remove("target"));
     d.target = null;
-    if (box && box.dataset.group !== d.group.id) { box.classList.add("target"); d.target = box.dataset.group; }
+    if (box && box.dataset.group !== d.group.id && box.dataset.group !== "mac") { box.classList.add("target"); d.target = box.dataset.group; }
     if (alone && d.group.rooms.length > 1) { alone.classList.add("target"); d.target = "alone"; }
   }
 }
@@ -931,7 +948,7 @@ function endDrag() {
   drag = null;
   if (!d) return;
   document.querySelector(".house").classList.remove("dragging", "leaving");
-  if (!d.mode) { focus = d.group.id; render(); return; }
+  if (!d.mode) { showGroup(d.group); return; }
   if (d.mode === "level") { hold(`room:${d.room.id}`); renderHouse(); return; }
   if (d.target) regroup(d.room, d.target === "alone" ? "" : d.target);
   else renderHouse();
@@ -1047,6 +1064,7 @@ function take(h) {
     }
   }
   home = h;
+  polledAt = Date.now();
   keepGroupsEven(h);
   quietDown(h);
   if (!current() && shown.length) focus = (groupOf(shown[0]) || { id: focus }).id;
@@ -1076,6 +1094,20 @@ async function tryHost(host) {
   } catch (_) { return null; }
 }
 
+// With only this Mac to show, coming back to the window looks for Sonos again (you may have come home), quietly
+// and not more than every ten minutes.
+let lookedAt = 0;
+addEventListener("focus", async () => {
+  if (speaker !== "mac" || Date.now() - lookedAt < 600000) return;
+  lookedAt = Date.now();
+  const host = await vow.discover().catch(() => "");
+  if (!host || speaker !== "mac" || !await tryHost(host)) return;
+  speaker = host;
+  remember(host);
+  refresh();
+  vow.favorites(host).then(f => { favorites = f; render(); }).catch(() => {});
+});
+
 async function connect() {
   $("stage").hidden = true;
   $("splash").hidden = false;
@@ -1088,6 +1120,11 @@ async function connect() {
     host = await vow.discover().catch(() => "");
     h = await tryHost(host);
   }
+  if (!h) {                                           // no Sonos here: a Mac still has itself
+    host = "mac";
+    h = await vow.has_mac().catch(() => false) ? await tryHost(host) : null;
+    lookedAt = Date.now();
+  }
   if (!h) {
     $("splash").classList.add("idle");
     $("splash-text").textContent = "No Sonos speakers on this network";
@@ -1095,8 +1132,9 @@ async function connect() {
     return;
   }
   speaker = host;
-  remember(host);
+  if (host !== "mac") remember(host);
   home = h;
+  polledAt = Date.now();
   $("splash").hidden = true;
   $("stage").hidden = false;
   const g = current() || h.groups.find(playing) || h.groups[0];
@@ -1270,7 +1308,8 @@ $("saved-shuffle").onclick = () => playSavedFrom(0, true);
 $("shuffle").onclick = () => { const g = current(); act(vow.set_play_mode(g.host, !g.shuffle, g.repeat)); };
 $("repeat").onclick = () => {
   const g = current();
-  act(vow.set_play_mode(g.host, g.shuffle, { none: "all", all: "one", one: "none" }[g.repeat]));
+  const after = isMac(g) && g.track.service === "Spotify" ? { none: "all" } : { none: "all", all: "one" };   // Spotify's Mac app can't repeat one
+  act(vow.set_play_mode(g.host, g.shuffle, after[g.repeat] || "none"));
 };
 $("gvol").oninput = () => groupVolume(Number($("gvol").value));
 $("time").onclick = e => {

@@ -55,6 +55,12 @@ let nowShown = "";
 function mediaSync() {
   const g = current();
   if (!g || !mediaApi) return;
+  // this Mac's own music already has the keys and Now Playing: Noson must not take them from it
+  if (isMac(g)) {
+    if (!mediaHold.paused) mediaHold.pause();
+    if (nowShown) { nowShown = ""; mediaApi.metadata = null; mediaApi.playbackState = "none"; }
+    return;
+  }
   const on = playing(g);
   if (on && mediaHold.paused) mediaHold.play().catch(() => {});
   if (!on && !mediaHold.paused) mediaHold.pause();

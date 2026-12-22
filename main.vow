@@ -1,5 +1,6 @@
 // Noson: a controller for Sonos speakers, made with Vow by Odokai (https://github.com/helloodokai/noson).
-// A window that finds the speakers on this network and plays, groups and turns them up.
+// A window that finds the speakers on this network and plays, groups and turns them up. On a Mac, the Mac itself is
+// one of the rooms: whatever it is playing, in any app.
 //   vowc run main.vow --app        (or: vowc build main.vow --app, then open "Noson.app")
 // A native window on macOS; on Windows and Linux the same program opens its page in a browser app window.
 // The page in ui/ can call these pub functions and nothing else. Every speaker call is checked to stay on
@@ -29,6 +30,7 @@ import "playlist";
 import "radio";
 import "update";
 import "house";
+import "mac";
 import "lookup";
 
 pub struct FavoriteCard { index: i64, title: str, art: str, }
@@ -95,10 +97,63 @@ fn send(host: str, s: Service, action: str, args: str) -> bool uses Net timeout 
 // The app's loop answers the page's state calls itself (see main), skipping speakers that are resting; this is
 // the same read for anything that calls it the usual way.
 pub fn state(speaker: str) -> Home
-  requires private_ip(speaker)
-  uses Net timeout 3
+  requires player(speaker)
+  uses Env, Fs, Proc, Clock, Net timeout 3
 {
-    return read_house(speaker, list(i64)).home;
+    if is_mac(speaker) { return with_mac(only_mac()); }
+    return with_mac(read_house(speaker, list(i64)).home);
+}
+
+// --- this Mac as a room (mac.vow has the script and what its answers mean) ---
+
+// Whether this computer is a Mac whose Now Playing can be read. False on Linux, Windows and iOS.
+pub fn has_mac() -> bool uses Fs(read) { return file_exists("/usr/bin/osascript"); }
+
+fn mac_file() -> str uses Env, Alloc { return f"{cache_dir()}/this-mac.json"; }
+// Kept once Spotify or Music has let Noson speak to it, so reading never makes macOS ask out of the blue.
+fn mac_allowed_file() -> str uses Env, Alloc { return f"{cache_dir()}/this-mac-allowed.txt"; }
+
+// A house with no Sonos in it, for this Mac to be the one room of.
+fn only_mac() -> Home uses Alloc { return Home { speaker: mac_host(), groups: list(GroupView), error: "", }; }
+
+// The house with this Mac in it: the last answer, while the next one is read behind the scenes. The first read, or
+// the first in a while, is waited for.
+fn with_mac(h: Home) -> Home uses Env, Fs, Proc, Clock {
+    if h.error.len > 0 or not has_mac() { return h; }
+    let now = utc_seconds(now_utc());
+    var answer = try_read_file(mac_file(), "");
+    if mac_fresh(answer, now) { run(mac_read_behind(mac_file(), file_exists(mac_allowed_file()))); }
+    else { answer = ask_mac("read", ""); }
+    var groups = list(GroupView);
+    for g in h.groups { groups.push(g); }
+    groups.push(mac_group(answer, now, h.groups));
+    return Home { speaker: h.speaker, groups: groups, error: "", };
+}
+
+// Asks the script to do something and keeps what it then says is on.
+fn ask_mac(what: str, value: str) -> str uses Env, Fs, Proc
+  requires mac_action(what, value)
+{
+    let answer = trim(run(mac_command(what, value, file_exists(mac_allowed_file()))));
+    if not json_valid(answer) { return ""; }
+    make_dir(cache_dir());
+    write_file(mac_file(), answer);
+    if json_bool(answer, "direct", false) { write_file(mac_allowed_file(), "yes"); }
+    return answer;
+}
+
+fn tell_mac(what: str, value: str) -> bool uses Env, Fs, Proc
+  requires mac_action(what, value)
+{
+    return json_bool(ask_mac(what, value), "sent", false);
+}
+
+fn one_or_zero(on: bool) -> str
+  example one_or_zero(true) == "1"
+  example one_or_zero(false) == "0"
+{
+    if on { return "1"; }
+    return "0";
 }
 
 // A read of the house, and which speakers did not answer it at all (asleep, or gone) and which did.
@@ -145,7 +200,7 @@ const RESTING_NS: i64 = 30000000000;
 // rests no more once it answers. The model's replies stream to the page through here too. Every other call runs
 // as its pub fn.
 fn main() {
-    var watching = 0;                        // the speaker the page last asked about, as ip_number gives it
+    var watching = 0;                        // the speaker the page last asked about, as ip_number gives it; -1 for this Mac
     var resting = map(i64, i64);             // a speaker that did not answer -> when to ask it again (now_ns)
     var last = 0;                            // when the house was last read (now_ns)
     var lookups = map(i64, Lookup);          // a page call waiting on the web -> what it asked and how far it got
@@ -181,10 +236,16 @@ fn main() {
             } else if e.kind == "model_end" {
                 let sent = page_send(stream_end(e.id, e.text));
             } else if e.kind == "timer" and e.id == tick and watching != 0 and now_ns() - last > 2000000000 {
-                host = ip_text(watching);
+                if watching < 0 { host = mac_host(); } else { host = ip_text(watching); }
             }
-            if call != 0 and not private_ip(host) {
+            if call != 0 and not player(host) {
                 let refused = reply_error(call, "state needs a speaker's address on this network");
+            } else if is_mac(host) {
+                let doc = home_json(with_mac(only_mac()));
+                if call != 0 { let answered = reply(call, doc); }
+                let sent = page_send(doc);
+                watching = -1;
+                last = now_ns();
             } else if private_ip(host) {
                 let now = now_ns();
                 var quiet = list(i64);
@@ -192,7 +253,7 @@ fn main() {
                 let read = read_house(host, quiet);
                 for ip in read.silent { resting.set(ip, now + RESTING_NS); }
                 for ip in read.heard { if resting.has(ip) { resting.remove(ip); } }
-                let doc = home_json(read.home);
+                let doc = home_json(with_mac(read.home));
                 if call != 0 { let answered = reply(call, doc); }
                 let sent = page_send(doc);
                 watching = ip_number(host);
@@ -204,33 +265,39 @@ fn main() {
 
 // --- playing (host is the group's coordinator) ---
 
-pub fn play(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
+pub fn play(host: str) -> bool requires player(host) uses Env, Fs, Proc, Net timeout 5 {
+    if is_mac(host) { return tell_mac("play", ""); }
     return send(host, Service.Transport, "Play", f"{zero()}<Speed>1</Speed>");
 }
 
-pub fn pause(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
+pub fn pause(host: str) -> bool requires player(host) uses Env, Fs, Proc, Net timeout 5 {
+    if is_mac(host) { return tell_mac("pause", ""); }
     return send(host, Service.Transport, "Pause", zero());
 }
 
-pub fn next(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
+pub fn next(host: str) -> bool requires player(host) uses Env, Fs, Proc, Net timeout 5 {
+    if is_mac(host) { return tell_mac("next", ""); }
     return send(host, Service.Transport, "Next", zero());
 }
 
-pub fn previous(host: str) -> bool requires private_ip(host) uses Net timeout 5 {
+pub fn previous(host: str) -> bool requires player(host) uses Env, Fs, Proc, Net timeout 5 {
+    if is_mac(host) { return tell_mac("previous", ""); }
     return send(host, Service.Transport, "Previous", zero());
 }
 
 pub fn seek(host: str, seconds: i64) -> bool
-  requires private_ip(host) and seconds >= 0
-  uses Net timeout 5
+  requires player(host) and seconds >= 0
+  uses Env, Fs, Proc, Net timeout 5
 {
+    if is_mac(host) { return tell_mac("seek", f"{seconds}"); }
     return send(host, Service.Transport, "Seek", f"{zero()}<Unit>REL_TIME</Unit>{arg("Target", seconds_hms(seconds))}");
 }
 
 pub fn set_play_mode(host: str, shuffle: bool, repeat: str) -> bool
-  requires private_ip(host) and (repeat == "none" or repeat == "all" or repeat == "one")
-  uses Net timeout 5
+  requires player(host) and (repeat == "none" or repeat == "all" or repeat == "one")
+  uses Env, Fs, Proc, Net timeout 5
 {
+    if is_mac(host) { return tell_mac("shuffle", one_or_zero(shuffle)) and tell_mac("repeat", repeat); }
     return send(host, Service.Transport, "SetPlayMode", f"{zero()}{arg("NewPlayMode", play_mode(shuffle, repeat))}");
 }
 
@@ -238,9 +305,10 @@ pub fn set_play_mode(host: str, shuffle: bool, repeat: str) -> bool
 
 // The whole group, keeping each room's level relative to the others.
 pub fn set_group_volume(host: str, volume: i64) -> bool
-  requires private_ip(host) and volume >= 0 and volume <= 100
-  uses Net timeout 5
+  requires player(host) and volume >= 0 and volume <= 100
+  uses Env, Fs, Proc, Net timeout 5
 {
+    if is_mac(host) { return tell_mac("volume", f"{volume}"); }
     send(host, Service.GroupRendering, "SnapshotGroupVolume", zero());
     return send(host, Service.GroupRendering, "SetGroupVolume", f"{zero()}<DesiredVolume>{volume}</DesiredVolume>");
 }
@@ -260,26 +328,30 @@ pub fn set_even(hosts: str, volume: i64) -> bool
 }
 
 // Mutes or unmutes every speaker in hosts (addresses joined by commas) at once: a group, or every room.
-pub fn set_mutes(hosts: str, muted: bool) -> bool uses Net timeout 5 {
-    let m = if muted { "1" } else { "0" };
+pub fn set_mutes(hosts: str, muted: bool) -> bool uses Env, Fs, Proc, Net timeout 5 {
+    let m = one_or_zero(muted);
     var reqs = list(HttpRequest);
+    var mac = false;
     for h in hosts.split(",") {
+        if is_mac(h) { mac = tell_mac("mute", m); }
         if private_ip(h) { reqs.push(soap_request(h, Service.Rendering, "SetMute", f"{zero()}<Channel>Master</Channel><DesiredMute>{m}</DesiredMute>")); }
     }
-    var ok = reqs.len > 0;
+    var ok = reqs.len > 0 or mac;
     for r in http_all(reqs) { if not r.ok { ok = false; } }
     return ok;
 }
 
 pub fn set_volume(host: str, volume: i64) -> bool
-  requires private_ip(host) and volume >= 0 and volume <= 100
-  uses Net timeout 5
+  requires player(host) and volume >= 0 and volume <= 100
+  uses Env, Fs, Proc, Net timeout 5
 {
+    if is_mac(host) { return tell_mac("volume", f"{volume}"); }
     return send(host, Service.Rendering, "SetVolume", f"{zero()}<Channel>Master</Channel><DesiredVolume>{volume}</DesiredVolume>");
 }
 
-pub fn set_mute(host: str, muted: bool) -> bool requires private_ip(host) uses Net timeout 5 {
-    let m = if muted { "1" } else { "0" };
+pub fn set_mute(host: str, muted: bool) -> bool requires player(host) uses Env, Fs, Proc, Net timeout 5 {
+    let m = one_or_zero(muted);
+    if is_mac(host) { return tell_mac("mute", m); }
     return send(host, Service.Rendering, "SetMute", f"{zero()}<Channel>Master</Channel><DesiredMute>{m}</DesiredMute>");
 }
 
@@ -608,7 +680,7 @@ pub struct Played { queued: i64, missing: i64, error: str, }
 // Plays songs (a JSON list of {title, artist}) on the group led by coordinator (whose address is host), in place
 // of its queue: each is found on Spotify and played through the household's own Spotify account on Sonos.
 pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
-  requires private_ip(host) and starts_with(coordinator, "RINCON_")
+  requires is_mac(host) or (private_ip(host) and starts_with(coordinator, "RINCON_"))
   uses Env, Fs, Clock, Secret, Net timeout 20
 {
     return to_queue(host, coordinator, songs, 0, true);
@@ -617,13 +689,14 @@ pub fn play_songs(host: str, coordinator: str, songs: str) -> Played
 // Adds songs to the end of the group's queue, as play_songs finds them, without stopping what plays. With keep
 // at 0 or more, everything after the first keep tracks goes first (the radio, changing what comes next).
 pub fn queue_songs(host: str, coordinator: str, songs: str, keep: i64) -> Played
-  requires private_ip(host) and starts_with(coordinator, "RINCON_")
+  requires is_mac(host) or (private_ip(host) and starts_with(coordinator, "RINCON_"))
   uses Env, Fs, Clock, Secret, Net timeout 20
 {
     return to_queue(host, coordinator, songs, keep, false);
 }
 
 fn to_queue(host: str, coordinator: str, songs: str, keep: i64, start: bool) -> Played uses Env, Fs, Clock, Secret, Net timeout 20 {
+    if is_mac(host) { return Played { queued: 0, missing: 0, error: "This Mac can't be given a list yet; pick a Sonos room", }; }
     let rest = spotify_rest_left();
     if rest > 0 { return Played { queued: 0, missing: 0, error: spotify_trouble(429, rest), }; }
     let token = spotify_token();
@@ -745,7 +818,8 @@ fn play_uri(host: str, coordinator: str, uri: str, meta: str) -> bool uses Net {
 // The speaker at host: its model as Sonos names it ("Move", "Playbar") and its kind, for its icon. Empty when it
 // does not answer; the page asks once per room.
 pub struct Speaker { model: str, kind: str, }
-pub fn speaker(host: str) -> Speaker requires private_ip(host) uses Net timeout 3 {
+pub fn speaker(host: str) -> Speaker requires player(host) uses Net timeout 3 {
+    if is_mac(host) { return Speaker { model: "Mac", kind: "mac", }; }
     let r = http_request("GET", f"http://{host}:1400/xml/device_description.xml", list(str), "");
     if not r.ok { return Speaker { model: "", kind: "", }; }
     let model = xml_unescape(tag_text(r.body, "displayName"));

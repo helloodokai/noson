@@ -45,6 +45,7 @@ async function doStep(s) {
     const g = groupOf(lead.id);
     for (const name of s.rooms.slice(1)) {
       const r = findRoom(name);
+      if (isMac(g) || isMac(r)) return "This Mac can't be grouped with Sonos rooms";
       if (r && groupOf(r.id) !== g) await vow.join(r.host, g.id);
     }
     return true;
@@ -69,6 +70,7 @@ async function doStep(s) {
       const want = s.name.toLowerCase();
       const f = (favorites || []).find(x => x.title.toLowerCase() === want) || (favorites || []).find(x => x.title.toLowerCase().includes(want));
       if (!f) return `No favourite called ${s.name}`;
+      if (isMac(g)) return "This Mac can't play Sonos favourites";
       return vow.play_favorite(g.host, g.id, f.index);
     }
     case "radio": {

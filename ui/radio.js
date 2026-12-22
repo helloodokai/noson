@@ -59,6 +59,7 @@ function radioSay(text, linger) {
 // keep: the song playing now carries on and the station follows it.
 async function radioStart(g, seed, { first = null, keep = false } = {}) {
   if (!g || radioBusy) return "Radio is busy";
+  if (isMac(g)) { const why = "The radio needs a Sonos room"; radioSay(why, 6000); return why; }
   radio = { ...radioFresh(), on: true, group: g.id, seed };
   if (keep && g.track.title) radio.had.push({ title: g.track.title, artist: g.track.artist });
   if (first) radio.had.push(first);
@@ -144,7 +145,7 @@ function radioMix(m) {
 // Called on every render: follows the song in the station's room, notes quick skips, ends the station when the
 // room has moved on to something else, and tops the queue up when three songs are left.
 function radioSync() {
-  $("radio-open").hidden = !radioReady() || !current()?.track.title || isProgramme(current().track);
+  $("radio-open").hidden = !radioReady() || isMac(current()) || !current()?.track.title || isProgramme(current().track);
   if (!radio.on) { renderAir(); return; }
   const g = home.groups.find(x => x.id === radio.group);
   if (!g) { radioStop(); return; }

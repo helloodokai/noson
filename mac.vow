@@ -1,0 +1,234 @@
+// This Mac as a room beside the Sonos ones: whatever its Now Playing shows, from any app, and the Mac's own volume.
+// Pure: main.vow runs the script here and keeps its answer. macOS lets its own osascript read and steer Now Playing,
+// with nothing to allow. Spotify and Apple Music are spoken to directly only for what Now Playing leaves out (shuffle
+// and repeat) or when Noson itself holds Now Playing, as it does while a Sonos room plays; macOS then asks once.
+
+import "upnp";
+import "house";
+
+// The room's id, its group's id, and the host its calls carry.
+pub fn mac_host() -> str { return "mac"; }
+
+// Where a call may go: a speaker on this network, or this Mac.
+pub fn player(host: str) -> bool
+  example player("mac")
+  example player("192.168.1.20")
+  example player("8.8.8.8") == false
+{
+    return host == mac_host() or private_ip(host);
+}
+
+pub fn is_mac(host: str) -> bool
+  example is_mac("mac")
+  example is_mac("192.168.1.20") == false
+{
+    return host == mac_host();
+}
+
+// What the script can be asked to do, with its value ("" for none).
+pub fn mac_action(what: str, value: str) -> bool
+  example mac_action("play", "")
+  example mac_action("volume", "30")
+  example mac_action("volume", "101") == false
+  example mac_action("seek", "-1") == false
+  example mac_action("repeat", "one")
+  example mac_action("open", "x") == false
+{
+    if what == "volume" { return is_i64(value) and parse_i64(value, -1) >= 0 and parse_i64(value, 101) <= 100; }
+    if what == "seek" { return is_i64(value) and parse_i64(value, -1) >= 0; }
+    if what == "mute" or what == "shuffle" { return value == "0" or value == "1"; }
+    if what == "repeat" { return value == "none" or value == "all" or value == "one"; }
+    return value == "" and (what == "read" or what == "play" or what == "pause" or what == "next" or what == "previous");
+}
+
+// The shell command that asks the script for it. direct: Spotify or Music may be read directly (it has been allowed).
+pub fn mac_command(what: str, value: str, direct: bool) -> str uses Alloc
+  requires mac_action(what, value)
+  example mac_command("play", "", false).ends_with(" play '' ''")
+  example mac_command("seek", "42", true).ends_with(" seek '42' direct")
+{
+    var may = "''";
+    if direct { may = "direct"; }
+    return f"/usr/bin/osascript -l JavaScript -e {shell_quote(mac_script())} {what} '{value}' {may}";
+}
+
+// The same read with nothing waiting on it: its answer replaces file when it comes. One at a time.
+pub fn mac_read_behind(file: str, direct: bool) -> str uses Alloc
+  example mac_read_behind("/tmp/a b", false).contains("/usr/bin/lockf -s -t 0 '/tmp/a b.lock' ")
+  example mac_read_behind("/tmp/m", false).ends_with(" >/dev/null 2>&1 &")
+{
+    let next = shell_quote(f"{file}.next");
+    let job = f"{mac_command("read", "", direct)} > {next} && mv {next} {shell_quote(file)}";
+    return f"/usr/bin/lockf -s -t 0 {shell_quote(f"{file}.lock")} /bin/sh -c {shell_quote(job)} >/dev/null 2>&1 &";
+}
+
+// Whether an answer is recent enough to show (now in seconds since 1970).
+pub fn mac_fresh(answer: str, now: i64) -> bool
+  example mac_fresh("{\"at\":100}", 108)
+  example mac_fresh("{\"at\":100}", 111) == false
+  example mac_fresh("", 5) == false
+{
+    let at = json_i64(answer, "at", 0);
+    return at > 0 and now - at <= 10;
+}
+
+// The name a service goes by in Noson.
+fn service_name(app: str, name: str) -> str uses Alloc
+  example service_name("com.apple.Music", "Music") == "Apple Music"
+  example service_name("com.apple.Safari", "Safari") == "Safari"
+{
+    if app == "com.apple.Music" { return "Apple Music"; }
+    if app == "com.spotify.client" { return "Spotify"; }
+    return f"{name}";
+}
+
+fn mac_track(answer: str, now: i64) -> Track uses Alloc
+  example mac_track("{\"title\":\"A\",\"playing\":true,\"position\":10,\"duration\":60,\"at\":100}", 103).position == 13
+  example mac_track("{\"title\":\"A\",\"playing\":false,\"position\":10,\"duration\":60,\"at\":100}", 103).position == 10
+  example mac_track("{\"title\":\"A\",\"playing\":true,\"position\":59,\"duration\":60,\"at\":100}", 103).position == 60
+{
+    let service = service_name(json_str(answer, "app", ""), json_str(answer, "name", ""));
+    let duration = json_i64(answer, "duration", 0);
+    var position = json_i64(answer, "position", 0);
+    if json_bool(answer, "playing", false) and now > json_i64(answer, "at", now) { position += now - json_i64(answer, "at", now); }
+    if duration > 0 and position > duration { position = duration; }
+    return Track {
+        title: json_str(answer, "title", ""), artist: json_str(answer, "artist", ""), album: json_str(answer, "album", ""),
+        art: json_str(answer, "art", ""), source: service, service: service, position: position, duration: duration,
+    };
+}
+
+fn silent_track() -> Track uses Alloc {
+    return Track { title: "", artist: "", album: "", art: "", source: "", service: "", position: 0, duration: 0, };
+}
+
+// Whether a Sonos group has this very song on: Spotify's Mac app shows what it is playing on a speaker elsewhere
+// (Spotify Connect), which is that room's music and not this Mac's.
+fn elsewhere(t: Track, groups: List[GroupView]) -> bool {
+    if t.title.len == 0 or t.service != "Spotify" { return false; }
+    for g in groups {
+        if g.track.service == "Spotify" and g.track.title == t.title and g.track.artist == t.artist { return true; }
+    }
+    return false;
+}
+
+// This Mac as a group of one room, from the script's answer. answered is false when it could not say what is on, so
+// the page keeps what it last knew.
+pub fn mac_group(answer: str, now: i64, groups: List[GroupView]) -> GroupView uses Alloc
+  example mac_group("{\"known\":true,\"playing\":true,\"title\":\"A\",\"volume\":18,\"at\":5}", 5, list(GroupView)).state == "PLAYING"
+  example mac_group("{\"known\":true,\"playing\":false,\"title\":\"A\",\"volume\":18,\"at\":5}", 5, list(GroupView)).state == "PAUSED_PLAYBACK"
+  example mac_group("{\"known\":true,\"volume\":18,\"at\":5}", 5, list(GroupView)).state == "STOPPED"
+  example mac_group("{\"known\":true,\"volume\":18,\"at\":5}", 5, list(GroupView)).rooms[0].volume == 18
+  example mac_group("{\"known\":false,\"volume\":18,\"at\":5}", 5, list(GroupView)).answered == false
+  example mac_group("", 5, list(GroupView)).rooms[0].answered == false
+  example mac_group(connect_example(), 5, list_of([mac_group(connect_example(), 5, list(GroupView))])).track.title == ""
+{
+    let volume = json_i64(answer, "volume", -1);
+    var track = mac_track(answer, now);
+    if elsewhere(track, groups) { track = silent_track(); }
+    var state = "STOPPED";
+    if track.title.len > 0 {
+        if json_bool(answer, "playing", false) { state = "PLAYING"; } else { state = "PAUSED_PLAYBACK"; }
+    }
+    let heard = json_bool(answer, "known", false);
+    var level = volume;
+    if level < 0 { level = 100; }            // a screen or box with a volume of its own: the Mac sends it everything
+    let room = RoomView { id: mac_host(), name: "This Mac", host: mac_host(), volume: level, muted: json_bool(answer, "muted", false), answered: answer.len > 0, };
+    return GroupView {
+        id: mac_host(), host: mac_host(), state: state, track: track, volume: level, shuffle: json_bool(answer, "shuffle", false),
+        repeat: json_str(answer, "repeat", "none"), rooms: list_of([room]), answered: heard,
+    };
+}
+
+fn connect_example() -> str { return "{\"known\":true,\"playing\":true,\"app\":\"com.spotify.client\",\"title\":\"A\",\"artist\":\"B\",\"at\":5}"; }
+
+// The script, in JavaScript for Automation. Asked to do something (or just "read"), it does it, then says what is on
+// as JSON. One text with no double quotes in it.
+fn mac_script() -> str {
+    return "function run(argv) {
+  const what = argv[0], value = argv[1], may = argv[2] === 'direct';
+  $.NSBundle.bundleWithPath('/System/Library/PrivateFrameworks/MediaRemote.framework/').load;
+  const R = $.NSClassFromString('MRNowPlayingRequest');
+  const quiet = f => { try { return f(); } catch (e) { return undefined; } };
+  const kept = f => { const v = quiet(f); return v === undefined || v === null ? '' : v; };
+  const MUSIC = ['com.spotify.client', 'com.apple.Music'];
+  const holder = () => {
+    const c = quiet(() => R.localNowPlayingPlayerPath.client);
+    return { app: String(kept(() => ObjC.unwrap(c.parentApplicationBundleIdentifier)) || kept(() => ObjC.unwrap(c.bundleIdentifier))), name: String(kept(() => ObjC.unwrap(c.displayName))) };
+  };
+  const self = app => app.indexOf('dev.vow.app.') === 0;
+  const running = () => MUSIC.filter(id => quiet(() => Application(id).running()));
+  // the music app to speak to directly: the one holding Now Playing, else the one playing, else one that is open
+  const music = held => {
+    if (MUSIC.indexOf(held) >= 0) return held;
+    const open = running();
+    return open.find(id => quiet(() => Application(id).playerState()) === 'playing') || open[0] || '';
+  };
+  const me = Application.currentApplication();
+  me.includeStandardAdditions = true;
+  const at = holder();
+  const out = { direct: may, sent: true };
+  if (what === 'volume') me.setVolume(null, { outputVolume: Number(value) });
+  else if (what === 'mute') me.setVolume(null, { outputMuted: value === '1' });
+  else if (what === 'shuffle' || what === 'repeat' || (what !== 'read' && (!at.app || self(at.app)))) {
+    const id = music(at.app);
+    out.sent = Boolean(id) && quiet(() => {
+      const a = Application(id), spotify = id === MUSIC[0];
+      if (what === 'play') a.play();
+      if (what === 'pause') a.pause();
+      if (what === 'next') a.nextTrack();
+      if (what === 'previous') a.previousTrack();
+      if (what === 'seek') a.playerPosition = Number(value);
+      if (what === 'shuffle') { if (spotify) a.shuffling = value === '1'; else a.shuffleEnabled = value === '1'; }
+      if (what === 'repeat') { if (spotify) a.repeating = value !== 'none'; else a.songRepeat = value === 'none' ? 'off' : value; }
+      a.playerState();
+      return true;
+    }) === true;
+    if (out.sent) out.direct = true;
+    delay(0.3);
+  } else if (what === 'seek') {
+    ObjC.bindFunction('MRMediaRemoteSetElapsedTime', ['void', ['double']]);
+    $.MRMediaRemoteSetElapsedTime(Number(value));
+    delay(0.3);
+  } else if (what !== 'read') {
+    ObjC.bindFunction('MRMediaRemoteSendCommand', ['bool', ['int', 'id']]);
+    out.sent = Boolean($.MRMediaRemoteSendCommand({ play: 0, pause: 1, next: 4, previous: 5 }[what], $()));
+    delay(0.4);
+  }
+  const now = holder(), v = kept(() => me.getVolumeSettings()) || {};
+  out.volume = typeof v.outputVolume === 'number' ? v.outputVolume : -1;
+  out.muted = Boolean(v.outputMuted);
+  out.app = now.app;
+  out.name = now.name;
+  out.known = !self(now.app);
+  if (now.app && !self(now.app)) {
+    const i = quiet(() => R.localNowPlayingItem.nowPlayingInfo);
+    const of = k => kept(() => ObjC.unwrap(i.valueForKey('kMRMediaRemoteNowPlayingInfo' + k)));
+    out.playing = Boolean(quiet(() => R.localIsPlaying));
+    out.title = String(of('Title')); out.artist = String(of('Artist')); out.album = String(of('Album'));
+    out.duration = Number(of('Duration')) || 0;
+    const since = quiet(() => (Date.now() - ObjC.unwrap(i.valueForKey('kMRMediaRemoteNowPlayingInfoTimestamp')).getTime()) / 1000) || 0;
+    out.position = (Number(of('ElapsedTime')) || 0) + (out.playing ? since : 0);
+  }
+  const id = out.direct ? music(now.app) : '';
+  if (id) quiet(() => {
+    const a = Application(id), spotify = id === MUSIC[0], state = a.playerState();
+    out.shuffle = spotify ? a.shuffling() : a.shuffleEnabled();
+    out.repeat = spotify ? (a.repeating() ? 'all' : 'none') : { off: 'none' }[a.songRepeat()] || a.songRepeat();
+    if (now.app === id && out.title) { if (spotify) out.art = a.currentTrack.artworkUrl(); return; }
+    if (now.app && !self(now.app)) return;
+    out.known = true;
+    out.app = id; out.name = spotify ? 'Spotify' : 'Music';
+    out.playing = state === 'playing';
+    if (state === 'stopped') return;
+    const t = a.currentTrack;
+    out.title = t.name(); out.artist = t.artist(); out.album = t.album();
+    out.duration = spotify ? t.duration() / 1000 : t.duration();
+    out.position = a.playerPosition();
+    if (spotify) out.art = t.artworkUrl();
+  });
+  for (const k of ['duration', 'position']) out[k] = Math.max(0, Math.floor(isFinite(out[k]) ? out[k] : 0));
+  out.at = Math.floor(Date.now() / 1000);
+  return JSON.stringify(out);
+}";
+}

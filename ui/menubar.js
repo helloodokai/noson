@@ -28,6 +28,18 @@ function picture(url) {
   return "";
 }
 
+// A song's cover: its own, or one found by its name (this Mac's players don't send theirs)
+const found = new Map();
+function coverOf(t) {
+  if (t.art || !t.title || !t.duration) return picture(t.art);
+  const key = `${t.title}\n${t.artist}`;
+  if (!found.has(key)) {
+    found.set(key, "");
+    vow.cover(t.title, t.artist).then(d => { if (d) { found.set(key, d); draw(); } }).catch(() => {});
+  }
+  return found.get(key);
+}
+
 function icon(name) { const s = el("span"); s.innerHTML = `<svg><use href="#i-${name}"/></svg>`; return s.firstChild; }
 
 function button(cls, tip, child, onclick) {
@@ -98,7 +110,7 @@ function card(g) {
   const box = el("div", "group" + (on ? " playing" : "") + (open.has(g.id) && !solo ? " open" : "") + (solo && g.rooms[0].muted ? " muted" : ""));
   box.dataset.id = g.id;
   const cover = el("div", "cover");
-  const data = picture(g.track.art);
+  const data = coverOf(g.track);
   if (data) cover.style.backgroundImage = `url("${data}")`; else cover.classList.add("none");
   const text = el("div", "text");
   const rooms = el("p", "rooms");
@@ -162,7 +174,7 @@ function card(g) {
 }
 
 // What a card shows; a card whose answer has not changed is not drawn again (so nothing under the pointer jumps)
-const shows = g => JSON.stringify([g.state, g.track.title, g.track.artist, g.track.source, picture(g.track.art).length, g.volume,
+const shows = g => JSON.stringify([g.state, g.track.title, g.track.artist, g.track.source, coverOf(g.track).length, g.volume,
   g.rooms.map(r => [r.id, r.name, r.volume, r.muted])]);
 
 function draw() {
@@ -209,6 +221,7 @@ async function refresh() {
 async function connect() {
   try { speaker = localStorage.getItem("speaker") || ""; } catch (_) {}   // the window may have found one already
   if (!speaker) speaker = await vow.discover().catch(() => "");
+  if (!speaker && await vow.has_mac().catch(() => false)) speaker = "mac";
   if (!speaker) { $("groups").replaceChildren(el("p", "note", "No speakers found on this network")); return; }
   refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, 3000);
