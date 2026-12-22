@@ -13,7 +13,7 @@ let radioBusy = false, radioChecked = 0, radioSaid = "", radioSaidTimer = 0;
 
 function radioFresh() {
   return { on: false, group: "", seed: "", had: [], skipped: [], nudges: [], mix: localStorage.getItem("noson.radio-mix") || "mixed",
-           top: [], cur: null, curAt: 0, strays: 0 };
+           top: [], cur: null, curAt: 0, strays: 0, line: [] };   // line: what was lined up, in order, for a room that can't say
 }
 function radioKeep() { localStorage.setItem(RADIO_KEY, JSON.stringify(radio)); }
 try { const kept = JSON.parse(localStorage.getItem(RADIO_KEY) || "null"); if (kept && kept.on) radio = { ...radioFresh(), ...kept }; } catch (e) {}
@@ -59,7 +59,6 @@ function radioSay(text, linger) {
 // keep: the song playing now carries on and the station follows it.
 async function radioStart(g, seed, { first = null, keep = false } = {}) {
   if (!g || radioBusy) return "Radio is busy";
-  if (isMac(g)) { const why = "The radio needs a Sonos room"; radioSay(why, 6000); return why; }
   radio = { ...radioFresh(), on: true, group: g.id, seed };
   if (keep && g.track.title) radio.had.push({ title: g.track.title, artist: g.track.artist });
   if (first) radio.had.push(first);
@@ -72,10 +71,11 @@ async function radioStart(g, seed, { first = null, keep = false } = {}) {
     const batch = await radioBatch();
     const songs = first ? [first, ...batch] : batch;
     let r;
-    const u = keep ? await vow.up_next(g.host).catch(() => null) : null;
-    if (u && u.current >= 0) r = await vow.queue_songs(g.host, g.id, JSON.stringify(batch), u.current + 1);
+    const at = keep ? await queueSpot(g) : -1;
+    if (at >= 0) r = await vow.queue_songs(g.host, g.id, JSON.stringify(batch), at + 1);
     else r = await vow.play_songs(g.host, g.id, JSON.stringify(songs));
     if (r.error) throw new Error(r.error);
+    radio.line = at >= 0 ? [{ title: g.track.title, artist: g.track.artist }, ...batch] : songs;
     radio.had.push(...batch);
     radioKeep();
     radioSay(`${r.queued} songs on the way${r.missing ? `, ${r.missing} not on Spotify` : ""}`, 6000);
@@ -92,6 +92,22 @@ async function radioStart(g, seed, { first = null, keep = false } = {}) {
   }
 }
 
+// Where in its queue the group is, -1 when it isn't playing from one; and how many songs come after.
+// This Mac has no queue to read, so there Noson goes by what it lined up itself.
+async function queueSpot(g) {
+  if (isMac(g)) return g.track.service === "Spotify" ? 0 : -1;
+  const u = await vow.up_next(g.host).catch(() => null);
+  return u ? u.current : -1;
+}
+async function songsLeft(g) {
+  if (isMac(g)) {
+    const at = radio.line.findIndex(x => sameSong(x, g.track));
+    return at < 0 ? Infinity : radio.line.length - 1 - at;
+  }
+  const u = await vow.up_next(g.host);
+  return u && u.current >= 0 ? u.items.length - 1 - u.current : Infinity;
+}
+
 function radioStop() {
   radio.on = false;
   radioKeep();
@@ -106,9 +122,10 @@ async function radioMore(g, replace) {
   try {
     const batch = await radioBatch();
     let keep = -1;
-    if (replace) { const u = await vow.up_next(g.host).catch(() => null); if (u && u.current >= 0) keep = u.current + 1; }
+    if (replace) { const at = await queueSpot(g); if (at >= 0) keep = at + 1; }
     const r = await vow.queue_songs(g.host, g.id, JSON.stringify(batch), keep);
     if (r.error) throw new Error(r.error);
+    radio.line = [...(replace && radio.cur ? [radio.cur] : radio.line), ...batch];
     radio.had.push(...batch);
     radioKeep();
     if (replace) radioSay("Next songs changed", 5000);
@@ -145,7 +162,7 @@ function radioMix(m) {
 // Called on every render: follows the song in the station's room, notes quick skips, ends the station when the
 // room has moved on to something else, and tops the queue up when three songs are left.
 function radioSync() {
-  $("radio-open").hidden = !radioReady() || isMac(current()) || !current()?.track.title || isProgramme(current().track);
+  $("radio-open").hidden = !radioReady() || !current()?.track.title || isProgramme(current().track);
   if (!radio.on) { renderAir(); return; }
   const g = home.groups.find(x => x.id === radio.group);
   if (!g) { radioStop(); return; }
@@ -160,9 +177,7 @@ function radioSync() {
   }
   if (!radioBusy && playing(g) && Date.now() - radioChecked > 20000) {
     radioChecked = Date.now();
-    vow.up_next(g.host).then(u => {
-      if (radio.on && u && u.current >= 0 && u.items.length - 1 - u.current <= 3) radioMore(g, false);
-    }).catch(() => {});
+    songsLeft(g).then(left => { if (radio.on && left <= 3) radioMore(g, false); }).catch(() => {});
   }
   renderAir();
 }

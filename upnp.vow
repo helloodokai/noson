@@ -458,6 +458,16 @@ pub fn parse_queue(response: str, host: str) -> List[QueueItem]
     return out;
 }
 
+// The address of each track in a Browse answer for the queue, in order.
+pub fn queue_uris(response: str) -> List[str]
+  example queue_uris("<Result>&lt;item id=&quot;Q:0/1&quot;&gt;&lt;res protocolInfo=&quot;x&quot;&gt;x-sonos-spotify:spotify%3atrack%3a1?sid=9&amp;amp;flags=1&lt;/res&gt;&lt;/item&gt;</Result>")[0] == "x-sonos-spotify:spotify%3atrack%3a1?sid=9&flags=1"
+  example queue_uris("").len == 0
+{
+    var out = list(str);
+    for item in elements(xml_unescape(tag_text(response, "Result")), "item") { out.push(xml_unescape(tag_text(item, "res"))); }
+    return out;
+}
+
 // Playlists and albums go through the queue; stations and single tracks play directly.
 pub fn needs_queue(uri: str) -> bool
   example needs_queue("x-rincon-cpcontainer:1006206cspotify%3aplaylist")

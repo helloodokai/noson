@@ -76,7 +76,7 @@ pub fn spotify_meta(id: str, title: str, artist: str) -> str uses Alloc
 pub const SPOTIFY_PORT: i64 = 8899;
 
 // Read playlists, make private ones from Noson's, and see, add and remove songs in Liked Songs.
-pub fn spotify_scopes() -> str { return "playlist-read-private playlist-read-collaborative playlist-modify-private user-library-read user-library-modify user-top-read"; }
+pub fn spotify_scopes() -> str { return "playlist-read-private playlist-read-collaborative playlist-modify-private user-library-read user-library-modify user-top-read user-read-playback-state user-modify-playback-state"; }
 
 // Where Spotify sends the browser back after sign-in; the person adds this to their app at developer.spotify.com.
 pub fn spotify_redirect() -> str uses Alloc
@@ -290,4 +290,99 @@ pub fn spotify_trouble(status: i64, minutes: i64) -> str uses Alloc
     if status >= 500 { return f"Spotify is having trouble ({status}); try again soon"; }
     if status == 0 { return "Couldn't reach Spotify"; }
     return f"Spotify said no ({status})";
+}
+
+// --- playing on this Mac: Spotify's own app here, told what to play through Spotify's Web API (Premium only) ---
+
+// A song as Spotify knows it; id "" when Spotify doesn't have it.
+pub struct Pick { id: str, title: str, artist: str, }
+
+// Spotify's id for the app on the computer called name; "" if it isn't there or takes no commands. Only ever that
+// computer: another one signed in to the same account must not start playing.
+pub fn device_named(answer: str, name: str) -> str uses Alloc
+  example device_named("{\"devices\":[{\"id\":\"a\",\"name\":\"mini\",\"type\":\"Computer\"},{\"id\":\"b\",\"name\":\"mbp\",\"type\":\"Computer\"}]}", "mbp") == "b"
+  example device_named("{\"devices\":[{\"id\":\"a\",\"name\":\"mini\",\"type\":\"Computer\"}]}", "mbp") == ""
+  example device_named("{\"devices\":[{\"id\":\"a\",\"name\":\"mbp\",\"type\":\"Speaker\"}]}", "mbp") == ""
+  example device_named("{\"devices\":[{\"id\":\"a\",\"name\":\"mbp\",\"type\":\"Computer\",\"is_restricted\":true}]}", "mbp") == ""
+  example device_named("", "mbp") == ""
+{
+    for i in 0..json_len(answer, "devices") {
+        let here = json_str(answer, f"devices.{i}.name", "") == name and json_str(answer, f"devices.{i}.type", "").to_lower() == "computer";
+        if here and not json_bool(answer, f"devices.{i}.is_restricted", false) { return json_str(answer, f"devices.{i}.id", ""); }
+    }
+    return "";
+}
+
+// What to send to play these songs, in order, from position seconds into the first.
+pub fn play_body(ids: List[str], position: i64) -> str uses Alloc
+  example play_body(list_of(["a", "b"]), 0) == "{\"uris\":[\"spotify:track:a\",\"spotify:track:b\"],\"position_ms\":0}"
+  example play_body(list_of(["a"]), 42) == "{\"uris\":[\"spotify:track:a\"],\"position_ms\":42000}"
+{
+    var uris = "";
+    for id in ids {
+        if uris.len > 0 { uris = f"{uris},"; }
+        uris = f"{uris}{json_quote(f"spotify:track:{id}")}";
+    }
+    return f"{{\"uris\":[{uris}],\"position_ms\":{position * 1000}}}";
+}
+
+pub fn play_list_body(id: str) -> str uses Alloc
+  example play_list_body("x") == "{\"context_uri\":\"spotify:playlist:x\"}"
+{
+    return f"{{\"context_uri\":{json_quote(f"spotify:playlist:{id}")}}}";
+}
+
+pub fn transfer_body(device: str, playing: bool) -> str uses Alloc
+  example transfer_body("d", true) == "{\"device_ids\":[\"d\"],\"play\":true}"
+{
+    return f"{{\"device_ids\":[{json_quote(device)}],\"play\":{playing}}}";
+}
+
+// The song playing and those after it, from Spotify's queue answer: songs only, each once (a short queue comes back
+// padded with the same songs again).
+pub fn coming_up(answer: str) -> List[Pick] uses Alloc
+  example coming_up("{\"currently_playing\":{\"type\":\"track\",\"id\":\"a\",\"name\":\"A\",\"artists\":[{\"name\":\"X\"}]},\"queue\":[{\"type\":\"track\",\"id\":\"b\",\"name\":\"B\"},{\"type\":\"track\",\"id\":\"a\"}]}").len == 2
+  example coming_up("{\"currently_playing\":{\"type\":\"track\",\"id\":\"a\",\"name\":\"A\",\"artists\":[{\"name\":\"X\"}]},\"queue\":[]}")[0].artist == "X"
+  example coming_up("{\"currently_playing\":{\"type\":\"episode\",\"id\":\"a\"},\"queue\":[]}").len == 0
+  example coming_up("{\"currently_playing\":null,\"queue\":[]}").len == 0
+{
+    var out = list(Pick);
+    var had = map(str, bool);
+    for i in 0..json_len(answer, "queue") + 1 {
+        var at = "currently_playing";
+        if i > 0 { at = f"queue.{i - 1}"; }
+        let id = json_str(answer, f"{at}.id", "");
+        if json_str(answer, f"{at}.type", "") == "track" and id.len > 0 and not had.has(id) {
+            had.set(id, true);
+            out.push(Pick { id: id, title: json_str(answer, f"{at}.name", ""), artist: json_str(answer, f"{at}.artists.0.name", ""), });
+        }
+    }
+    return out;
+}
+
+// The Spotify id in a song's address on Sonos; "" for a song from anywhere else.
+pub fn track_id(uri: str) -> str uses Alloc
+  example track_id("x-sonos-spotify:spotify%3atrack%3a4iV5W9?sid=9&flags=8224&sn=1") == "4iV5W9"
+  example track_id("x-sonos-spotify:spotify:track:4iV5W9") == "4iV5W9"
+  example track_id("x-file-cifs://nas/a.mp3") == ""
+{
+    if not uri.starts_with("x-sonos-spotify:") { return ""; }
+    let plain = uri.replace("%3a", ":").replace("%3A", ":");
+    let i = plain.find("track:");
+    if i < 0 { return ""; }
+    let id = plain[i + 6..plain.len];
+    let end = id.find("?");
+    if end >= 0 { return f"{id[0..end]}"; }
+    return f"{id}";
+}
+
+// What a refusal to play means, for the person: Spotify gives a reason with it.
+pub fn player_trouble(status: i64, reason: str, minutes: i64) -> str uses Alloc
+  example player_trouble(403, "PREMIUM_REQUIRED", 0).contains("Premium")
+  example player_trouble(404, "NO_ACTIVE_DEVICE", 0).contains("this Mac")
+  example player_trouble(429, "", 5).contains("5 minutes")
+{
+    if reason == "PREMIUM_REQUIRED" { return "Playing on this Mac needs Spotify Premium"; }
+    if status == 404 { return "Spotify on this Mac isn't answering; open it and try again"; }
+    return spotify_trouble(status, minutes);
 }

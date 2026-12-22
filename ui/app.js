@@ -168,7 +168,7 @@ function showWhere(g) {
 // Move to: the music of the rooms on screen goes to another room, and these go quiet. Offered while there
 // is a song to move and a room to take it.
 function showMove(g) {
-  const others = isMac(g) ? [] : home.groups.flatMap(o => o.id === g.id || isMac(o) ? [] : o.rooms).sort((a, b) => a.name.localeCompare(b.name));
+  const others = home.groups.flatMap(o => o.id === g.id || ((isMac(g) || isMac(o)) && !canCross(g)) ? [] : o.rooms).sort((a, b) => a.name.localeCompare(b.name));
   const sig = g.track.title && others.length ? `${g.id}|${others.map(r => r.id).join(",")}` : "";
   const move = $("move");
   move.hidden = !sig;
@@ -181,7 +181,7 @@ $("move").onchange = () => {
   const g = current(), to = $("move").value;
   $("move").value = "";
   const room = to && home.groups.flatMap(o => o.rooms).find(r => r.id === to);
-  if (g && room) moveMusic(g, room);
+  if (g && room) isMac(g) || isMac(room) ? crossOver(g, groupOf(room.id)) : moveMusic(g, room);
 };
 
 // A cover drawn for a track with no picture (radio, a line-in, a song no one has art for): the station or
@@ -664,7 +664,7 @@ function glide(was) {
 
 function renderLibrary() {
   const g = current();
-  $("library-target").textContent = isMac(g) ? "Pick a Sonos room to play these" : g ? `Plays on ${names(g)}` : "";
+  $("library-target").textContent = isMac(g) ? "Playlists play on This Mac; favourites need a Sonos room" : g ? `Plays on ${names(g)}` : "";
   if (favorites === null) {
     $("tiles").dataset.sig = "";
     $("tiles").replaceChildren(...Array.from({ length: 8 }, () => { const t = el("div", "tile"); t.append(el("div", "cover waiting"), el("div", "name bone")); return t; }));
@@ -748,7 +748,7 @@ async function playSavedFrom(k, shuffled) {
   const songs = order.slice(0, 100);   // Sonos takes them one at a time; 100 is plenty
   const say = t => { savedSay = t; renderSaved(); };
   // the order is ours: the room's own shuffle would start somewhere else
-  if (g.shuffle) await vow.set_play_mode(g.host, false, g.repeat).catch(() => false);
+  if (g.shuffle && !isMac(g)) await vow.set_play_mode(g.host, false, g.repeat).catch(() => false);
   say(`Finding ${songs.length} on Spotify…`);
   const r = await vow.play_songs(g.host, g.id, JSON.stringify(songs.map(s => ({ title: s.title, artist: s.artist })))).catch(() => ({ error: "Could not reach the speaker" }));
   say(r.error ? r.error : `Playing on ${names(g)}${r.missing ? ` (${r.missing} not on Spotify)` : ""}`);
@@ -916,7 +916,7 @@ function moveDrag(e) {
   if (!d) return;
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (!d.mode && Math.hypot(dx, dy) > 5) {
-    d.mode = Math.abs(dy) > Math.abs(dx) || isMac(d.room) ? "level" : "move";
+    d.mode = Math.abs(dy) > Math.abs(dx) || (isMac(d.room) && !canCross(d.group)) ? "level" : "move";
     if (d.mode === "level") d.tile.classList.add("dragging-level");
     else {
       d.tile.classList.add("lifted");
@@ -938,7 +938,7 @@ function moveDrag(e) {
     const alone = under && under.closest(".alone");
     document.querySelectorAll(".group.target, .alone.target").forEach(n => n.classList.remove("target"));
     d.target = null;
-    if (box && box.dataset.group !== d.group.id && box.dataset.group !== "mac") { box.classList.add("target"); d.target = box.dataset.group; }
+    if (box && box.dataset.group !== d.group.id && (box.dataset.group !== "mac" || canCross(d.group))) { box.classList.add("target"); d.target = box.dataset.group; }
     if (alone && d.group.rooms.length > 1) { alone.classList.add("target"); d.target = "alone"; }
   }
 }
@@ -950,7 +950,8 @@ function endDrag() {
   document.querySelector(".house").classList.remove("dragging", "leaving");
   if (!d.mode) { showGroup(d.group); return; }
   if (d.mode === "level") { hold(`room:${d.room.id}`); renderHouse(); return; }
-  if (d.target) regroup(d.room, d.target === "alone" ? "" : d.target);
+  if (d.target === "mac" || (d.target && isMac(d.group))) crossOver(d.group, home.groups.find(g => g.id === d.target));
+  else if (d.target) regroup(d.room, d.target === "alone" ? "" : d.target);
   else renderHouse();
 }
 
@@ -1004,6 +1005,22 @@ function movedTo(groups, from, room) {
     else if (rest.length) out.push(o.id === room.id ? { ...o, id: rest[0].id, host: rest[0].host, rooms: rest } : { ...o, rooms: rest });
   }
   return [...out, { ...from, id: room.id, host: room.host, volume: room.volume, rooms: [room] }];
+}
+
+// Between this Mac and the rooms, music moves rather than joins: only Spotify can, from the same spot, and only one
+// side plays at a time.
+const canCross = g => g.track.service === "Spotify" && Boolean(g.track.title);
+async function crossOver(from, to) {
+  const before = home;
+  home = { ...home, groups: home.groups.map(g => g.id === to.id ? { ...g, track: from.track, state: from.state }
+    : g.id === from.id ? { ...g, state: "PAUSED_PLAYBACK" } : g) };
+  hold("groups", 15000);
+  showGroup(groupOf(to.rooms[0].id));
+  const why = await (isMac(from) ? vow.mac_to_room(to.host, to.id) : vow.room_to_mac(from.host, playing(from))).catch(() => "The music wouldn't move just now");
+  holds.delete("groups");
+  if (why) { home = before; focus = from.id; render(); radioSay(why, 8000); }
+  else if (radio.on && radio.group === from.id) { radio.group = to.id; radioKeep(); }
+  refresh();
 }
 
 async function moveMusic(from, room) {

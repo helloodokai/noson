@@ -219,7 +219,7 @@ async function showSpotifyKey() {
   $("spotify-sign-in").textContent = signIn ? "Stop waiting" : a === "again" || a === "more" ? "Sign in again" : "Sign in to Spotify";
   $("spotify-sign-out").hidden = !signed;
   if (a === "again" && !signIn) $("spotify-said").textContent = "Sign in again so Noson can use your Liked Songs.";
-  else if (a === "more" && !signIn) $("spotify-said").textContent = "Sign in again so the radio can start from your most played songs.";
+  else if (a === "more" && !signIn) $("spotify-said").textContent = "Sign in again so the radio can use your most played songs and Noson can play on this Mac.";
   else if (a === "in") $("spotify-said").textContent = "Your playlists are under Favourites, and the heart beside a song adds it to Liked Songs.";
   else if (signIn) $("spotify-said").textContent = "Waiting for Spotify in your browser…";
   spotifyLikes.clear();
@@ -303,7 +303,7 @@ function renderSpotifyLists() {
     else if (l.art) { c.classList.add("waiting"); Promise.resolve(art.get(l.art)).then(d => { c.classList.remove("waiting"); c.style.backgroundImage = d ? `url("${d}")` : `url("${madeCover(l.name, "Playlist")}")`; }); }
     else c.style.backgroundImage = `url("${madeCover(l.name, "Playlist")}")`;
     b.append(c, el("div", "name", l.name), el("div", "sub", `${l.count} song${l.count === 1 ? "" : "s"}`));
-    b.onclick = () => { const g = current(); if (!g || isMac(g)) return; $("library").hidden = true; act(vow.play_spotify_list(g.host, g.id, l.id, l.name)); };
+    b.onclick = () => { const g = current(); if (!g) return; $("library").hidden = true; act(vow.play_spotify_list(g.host, g.id, l.id, l.name).then(why => { if (why) radioSay(why, 8000); })); };
     return b;
   }));
 }
