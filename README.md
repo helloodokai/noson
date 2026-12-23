@@ -5,6 +5,8 @@
 <p align="center">A small, fast controller for your Sonos speakers, for macOS and Linux.<br>
 An <a href="https://odok.ai">Odokai</a> app, written in <a href="https://github.com/helloodokai/vow">Vow</a>.</p>
 
+<p align="center"><b>Noson is now <a href="https://github.com/helloodokai/volyme">Volyme</a>.</b> New versions come out there; a Noson you already have updates into it, keeping your songs and settings.</p>
+
 <p align="center"><a href="https://helloodokai.github.io/noson/">helloodokai.github.io/noson</a></p>
 
 ---

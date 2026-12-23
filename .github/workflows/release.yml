@@ -1,9 +1,7 @@
 name: release
-# Push a tag like v1.0.0 to build Noson for macOS and Linux and publish it as a release.
+# Builds Noson for macOS and Linux and, run on a tag, publishes it as a release.
 on:
-  push:
-    tags: ['v*']
-  workflow_dispatch:
+  workflow_dispatch:   # by hand only: releases now come from helloodokai/volyme
 permissions:
   contents: write
 jobs:

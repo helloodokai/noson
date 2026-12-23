@@ -5,6 +5,14 @@
 # NOSON_VERSION=v1.0.0 picks a release (default: the latest).
 set -eu
 
+# Noson is now Volyme: its installer puts Volyme in Noson's place and moves everything kept across. This is also how
+# a Noson that updates itself becomes Volyme. NOSON_VERSION still installs that old Noson.
+if [ -z "${NOSON_VERSION:-}" ]; then
+  volyme="$(curl -fsSL --retry 2 https://raw.githubusercontent.com/helloodokai/volyme/main/install.sh)"
+  printf '%s\n' "$volyme" | sh
+  exit
+fi
+
 REPO="helloodokai/noson"
 VERSION="${NOSON_VERSION:-latest}"
 OS="$(uname -s)"
